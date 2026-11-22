@@ -511,7 +511,7 @@ export async function handleSetupServerButton(interaction: ButtonInteraction): P
     .setStyle(TextInputStyle.Short)
     .setPlaceholder("ts31.x3.europe")
     .setRequired(true)
-    .setMaxLength(60);
+    .setMaxLength(100);
   if (current) input.setValue(current);
   const modal = new ModalBuilder()
     .setCustomId(SETUP_SERVER_MODAL_ID)
@@ -519,7 +519,7 @@ export async function handleSetupServerButton(interaction: ButtonInteraction): P
     .addLabelComponents(
       new LabelBuilder()
         .setLabel("Server key")
-        .setDescription("Short key, for example ts31.x3.europe")
+        .setDescription("Short key or URL, for example ts31.x3.europe or finals")
         .setTextInputComponent(input),
     );
   await interaction.showModal(modal);

@@ -26,7 +26,10 @@ export type SetupResult = { ok: true; text: string } | { ok: false; error: strin
 export async function applyServerKey(guildId: string, rawKey: string): Promise<SetupResult> {
   const serverKey = normalizeServerKey(rawKey);
   if (!isValidServerKey(serverKey)) {
-    return { ok: false, error: "⚠️ **That is not a Travian server key.** Use the form `ts31.x3.europe`." };
+    return {
+      ok: false,
+      error: "⚠️ **That is not a Travian server key.** Use the form `ts31.x3.europe` or `finals`.",
+    };
   }
 
   setServerKey(guildId, serverKey);

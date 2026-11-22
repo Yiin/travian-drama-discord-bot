@@ -37,9 +37,14 @@ export const TRIBES: Record<number, string> = {
   7: "Huns",
 };
 
+const DOWNLOAD_TIMEOUT_MS = 15_000;
+const REFRESH_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
+
 // In-memory database cache per server
 const dbCache: Map<string, Database> = new Map();
 const lastUpdated: Map<string, number> = new Map();
+const lastFailedRefresh: Map<string, number> = new Map();
+const inFlightUpdates: Map<string, Promise<void>> = new Map();
 
 // sql.js instance
 let SQL: initSqlJs.SqlJsStatic | null = null;
@@ -75,19 +80,23 @@ async function downloadMapSql(serverKey: string): Promise<string> {
     const fullUrl = getFullServerUrl(serverKey);
     const mapUrl = `${fullUrl}/map.sql`;
 
-    https
-      .get(mapUrl, (res) => {
-        if (res.statusCode !== 200) {
-          reject(new Error(`Failed to download map.sql: HTTP ${res.statusCode}`));
-          return;
-        }
+    const req = https.get(mapUrl, { timeout: DOWNLOAD_TIMEOUT_MS }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error(`Failed to download map.sql: HTTP ${res.statusCode}`));
+        return;
+      }
 
-        let data = "";
-        res.on("data", (chunk) => (data += chunk));
-        res.on("end", () => resolve(data));
-        res.on("error", reject);
-      })
-      .on("error", reject);
+      let data = "";
+      res.on("data", (chunk) => (data += chunk));
+      res.on("end", () => resolve(data));
+      res.on("error", reject);
+    });
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`Timed out downloading map.sql after ${DOWNLOAD_TIMEOUT_MS}ms`));
+    });
+    req.on("error", reject);
   });
 }
 
@@ -258,11 +267,29 @@ function getMapSqlPath(serverKey: string, date: Date): string {
   return path.join(MAPS_DIR, getServerHash(serverKey), `map-${dateStr}.sql`);
 }
 
-export async function updateMapData(serverUrl: string): Promise<void> {
+export function updateMapData(serverUrl: string): Promise<void> {
+  const existing = inFlightUpdates.get(serverUrl);
+  if (existing) return existing;
+
+  const task = doUpdateMapData(serverUrl).finally(() => {
+    inFlightUpdates.delete(serverUrl);
+  });
+  inFlightUpdates.set(serverUrl, task);
+  return task;
+}
+
+async function doUpdateMapData(serverUrl: string): Promise<void> {
   console.log(`[MapData] Downloading map.sql from ${serverUrl}...`);
 
   const sqlContent = await downloadMapSql(serverUrl);
   console.log(`[MapData] Downloaded ${sqlContent.length} bytes`);
+
+  const villages = parseMapSql(sqlContent);
+  console.log(`[MapData] Parsed ${villages.length} villages`);
+
+  if (villages.length === 0) {
+    throw new Error(`No villages parsed from map.sql for ${serverUrl}`);
+  }
 
   // Save raw SQL for record keeping
   const sqlPath = getMapSqlPath(serverUrl, new Date());
@@ -272,9 +299,6 @@ export async function updateMapData(serverUrl: string): Promise<void> {
   }
   fs.writeFileSync(sqlPath, sqlContent);
   console.log(`[MapData] Saved raw SQL to ${sqlPath}`);
-
-  const villages = parseMapSql(sqlContent);
-  console.log(`[MapData] Parsed ${villages.length} villages`);
 
   const db = await createDatabase(villages);
 
@@ -288,6 +312,7 @@ export async function updateMapData(serverUrl: string): Promise<void> {
   saveDatabase(db, serverUrl);
   dbCache.set(serverUrl, db);
   lastUpdated.set(serverUrl, Date.now());
+  lastFailedRefresh.delete(serverUrl);
 
   // Capture population snapshot for history tracking
   captureSnapshot(serverUrl, villages);
@@ -425,16 +450,34 @@ export function getTribeName(tribe: number): string {
 }
 
 export async function ensureMapData(serverUrl: string): Promise<boolean> {
-  try {
-    const db = await getDatabase(serverUrl);
-    if (!db || needsRefresh(serverUrl)) {
+  const db = await getDatabase(serverUrl);
+  if (!db) {
+    try {
       await updateMapData(serverUrl);
+      return true;
+    } catch (error) {
+      console.error(`[MapData] Failed to ensure map data for ${serverUrl}:`, error);
+      return false;
     }
-    return true;
-  } catch (error) {
-    console.error(`[MapData] Failed to ensure map data for ${serverUrl}:`, error);
-    return false;
   }
+
+  if (needsRefresh(serverUrl)) {
+    const lastFailed = lastFailedRefresh.get(serverUrl);
+    if (lastFailed !== undefined && Date.now() - lastFailed < REFRESH_RETRY_COOLDOWN_MS) {
+      return true;
+    }
+    try {
+      await updateMapData(serverUrl);
+    } catch (error) {
+      lastFailedRefresh.set(serverUrl, Date.now());
+      console.warn(
+        `[MapData] Failed to refresh map data for ${serverUrl}; using cached data:`,
+        error
+      );
+    }
+  }
+
+  return true;
 }
 
 export interface PlayerSearchResult {

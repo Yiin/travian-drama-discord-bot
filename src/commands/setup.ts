@@ -45,7 +45,7 @@ export const setupCommand: Command = {
         .addStringOption((opt) =>
           opt
             .setName("value")
-            .setDescription("Server key, for example ts31.x3.europe")
+            .setDescription("Server key or URL, for example ts31.x3.europe or finals")
             .setRequired(true)
             .setAutocomplete(true)
         )
