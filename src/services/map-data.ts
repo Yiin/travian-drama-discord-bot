@@ -10,8 +10,22 @@ import {
   recordMapDownloadSuccess,
 } from "./map-status";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const MAPS_DIR = path.join(DATA_DIR, "maps");
+let mapDataDirOverride: string | null = null;
+
+export function getMapsDir(): string {
+  return path.join(mapDataDirOverride ?? path.join(process.cwd(), "data"), "maps");
+}
+
+/** Point map storage at a different data folder (e.g. `.web-dev/data` in dev). Pass `null` to restore `<cwd>/data`. */
+export function setMapDataDir(dataDir: string | null): void {
+  mapDataDirOverride = dataDir;
+  for (const db of dbCache.values()) {
+    db.close();
+  }
+  dbCache.clear();
+  lastUpdated.clear();
+  lastFailedRefresh.clear();
+}
 
 // Helper to construct full URL from server key (e.g., "ts31.x3.europe" -> "https://ts31.x3.europe.travian.com")
 export function getFullServerUrl(serverKey: string): string {
@@ -62,8 +76,9 @@ async function initSQL(): Promise<initSqlJs.SqlJsStatic> {
 }
 
 function ensureMapsDir(): void {
-  if (!fs.existsSync(MAPS_DIR)) {
-    fs.mkdirSync(MAPS_DIR, { recursive: true });
+  const mapsDir = getMapsDir();
+  if (!fs.existsSync(mapsDir)) {
+    fs.mkdirSync(mapsDir, { recursive: true });
   }
 }
 
@@ -73,11 +88,11 @@ function getServerHash(serverKey: string): string {
 }
 
 function getDbPath(serverUrl: string): string {
-  return path.join(MAPS_DIR, `${getServerHash(serverUrl)}.db`);
+  return path.join(getMapsDir(), `${getServerHash(serverUrl)}.db`);
 }
 
 function getMetaPath(serverUrl: string): string {
-  return path.join(MAPS_DIR, `${getServerHash(serverUrl)}.meta.json`);
+  return path.join(getMapsDir(), `${getServerHash(serverUrl)}.meta.json`);
 }
 
 async function downloadMapSql(serverKey: string): Promise<string> {
@@ -269,7 +284,7 @@ async function loadDatabase(serverUrl: string): Promise<Database | null> {
 
 function getMapSqlPath(serverKey: string, date: Date): string {
   const dateStr = date.toISOString().split("T")[0]; // YYYY-MM-DD
-  return path.join(MAPS_DIR, getServerHash(serverKey), `map-${dateStr}.sql`);
+  return path.join(getMapsDir(), getServerHash(serverKey), `map-${dateStr}.sql`);
 }
 
 export function updateMapData(serverUrl: string): Promise<void> {

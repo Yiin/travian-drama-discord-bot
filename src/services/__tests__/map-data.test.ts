@@ -1,5 +1,5 @@
 import { EventEmitter } from "events";
-import { mkdtempSync, mkdirSync, writeFileSync } from "fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from "fs";
 import https from "https";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -139,5 +139,34 @@ describe("ensureMapData and updateMapData", () => {
     mockHttpsSuccess(SAMPLE_SQL);
     expect(await mapData.ensureMapData("dead")).toBe(true);
     expect(mapStatus.getMapDownloadStatus("dead")?.status).toBe("ok");
+  });
+
+  it("uses <cwd>/data/maps by default and redirects when setMapDataDir is called", async () => {
+    const mapData = await import("../map-data");
+    const defaultMapsDir = join(dir, "data", "maps");
+    expect(mapData.getMapsDir()).toBe(defaultMapsDir);
+
+    mockHttpsSuccess(SAMPLE_SQL);
+    expect(await mapData.ensureMapData("finals")).toBe(true);
+    expect(existsSync(join(defaultMapsDir, "finals.db"))).toBe(true);
+    expect(existsSync(join(defaultMapsDir, "finals.meta.json"))).toBe(true);
+
+    const otherRoot = mkdtempSync(join(tmpdir(), "drama-map-override-"));
+    const otherDataDir = join(otherRoot, "data");
+    mapData.setMapDataDir(otherDataDir);
+    try {
+      expect(mapData.getMapsDir()).toBe(join(otherDataDir, "maps"));
+      // Cache was cleared on redirect, so the DB written to <cwd>/data/maps is not returned here.
+      expect(await mapData.getVillageAt("finals", 2, 200)).toBeNull();
+
+      expect(await mapData.ensureMapData("ts31.x3.europe")).toBe(true);
+      expect(existsSync(join(otherDataDir, "maps", "ts31_x3_europe.db"))).toBe(true);
+      expect(existsSync(join(defaultMapsDir, "ts31_x3_europe.db"))).toBe(false);
+    } finally {
+      mapData.setMapDataDir(null);
+    }
+
+    expect(mapData.getMapsDir()).toBe(defaultMapsDir);
+    expect((await mapData.getVillageAt("finals", 2, 200))?.villageName).toBe("Capital");
   });
 });
