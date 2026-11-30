@@ -11,3 +11,6 @@ dist
 
 # Bot data (SQLite store, legacy JSON, backups)
 data/
+
+# web:dev seeded data
+.web-dev/

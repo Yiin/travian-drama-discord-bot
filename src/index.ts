@@ -79,6 +79,7 @@ import {
 } from "./services/button-handlers/index";
 import { registerCommands } from "./actions/messages";
 import { runMigrations } from "./db/migrate";
+import { startWebServer } from "./web/server";
 import { LOOKUP_PLAYER_SELECT_ID, isLookupPickerActive } from "./commands/lookup";
 import { STATS_RESET_CONFIRM_ID, STATS_RESET_CANCEL_ID, isStatsResetActive } from "./commands/stats";
 import { ensureMigrated as ensureStackMigrated } from "./services/defense-requests";
@@ -375,5 +376,8 @@ try {
   console.error((error as Error).message);
   process.exit(1);
 }
+
+// The web dashboard shares this process and its Discord client (answers 503 until the client is ready)
+startWebServer(client);
 
 client.login(token);
