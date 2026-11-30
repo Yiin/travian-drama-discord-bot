@@ -775,11 +775,11 @@ export function getActionDescription(action: Action): string {
 
   switch (action.type) {
     case "DEF_ADD":
-      return `Created request ${coordsStr} (${action.data.troopsNeeded} troops)`;
+      return `Created request ${coordsStr} (${formatTroops(action.data.troopsNeeded || 0)} troops)`;
     case "DEF_UPDATE":
-      return `Updated request ${coordsStr} (${action.data.troopsNeeded} troops)`;
+      return `Updated request ${coordsStr} (${formatTroops(action.data.troopsNeeded || 0)} troops)`;
     case "TROOPS_SENT":
-      return `Sent ${action.data.troops} troops to ${coordsStr}${action.data.didComplete ? " (completed)" : ""}`;
+      return `Sent ${formatTroops(action.data.troops || 0)} troops to ${coordsStr}${action.data.didComplete ? " (completed)" : ""}`;
     case "REQUEST_DELETED":
       return `Deleted request ${coordsStr}`;
     case "ADMIN_UPDATE":
