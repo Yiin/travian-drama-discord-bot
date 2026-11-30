@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import { recordContribution } from "../services/stats";
 import { recordAction } from "../services/action-history";
 import { parseAndValidateCoords } from "./validation";
@@ -43,14 +44,16 @@ export async function executeStatsAdjustAction(
   const { x, y } = coordsResult;
   const targetUserId = input.forUserId || userId;
 
-  recordContribution(scope, targetUserId, x, y, input.troops);
+  const actionId = transaction(() => {
+    recordContribution(scope, targetUserId, x, y, input.troops);
 
-  const actionId = recordAction(scope, {
-    type: "STATS_ADJUST",
-    userId,
-    coords: { x, y },
-    requestId: 0,
-    data: { troops: input.troops, contributorId: targetUserId },
+    return recordAction(scope, {
+      type: "STATS_ADJUST",
+      userId,
+      coords: { x, y },
+      requestId: 0,
+      data: { troops: input.troops, contributorId: targetUserId },
+    });
   });
 
   const verb = input.troops > 0 ? "Added" : "Subtracted";

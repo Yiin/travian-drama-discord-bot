@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TextChannel } from "discord.js";
 import { configAdmins, GUILD, makeContext, notConfigAdmins } from "./gate-helpers";
 
+vi.mock("../../db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../db")>()),
+  transaction: <T>(fn: () => T) => fn(),
+}));
 vi.mock("../../services/player-accounts", () => {
   const links = new Map<string, string>();
   const notPlaying = new Set<string>();

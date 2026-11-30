@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import {
   undoAction as performUndo,
   getAction,
@@ -45,102 +46,109 @@ export async function executeUndoAction(
   const denied = checkUndoPermission(context, action.userId);
   if (denied) return { success: false, error: denied };
 
-  // 2. Perform the undo
-  const result = performUndo(scope, actionId);
+  // 2-3. Perform the undo and reverse stats atomically
+  const result = transaction(() => {
+    const undoResult = performUndo(scope, actionId);
+    if (!undoResult.success) {
+      return undoResult;
+    }
+
+    // 3. Reverse stats contribution if this was a TROOPS_SENT action
+    if (action.type === "TROOPS_SENT" && action.data.troops && action.data.contributorId) {
+      removeContribution(
+        scope,
+        action.data.contributorId,
+        action.coords.x,
+        action.coords.y,
+        action.data.troops
+      );
+    }
+
+    // 3b. Reverse push stats contribution if this was a PUSH_RESOURCES_SENT action
+    if (action.type === "PUSH_RESOURCES_SENT" && action.data.resources && action.data.contributorAccount) {
+      removePushContribution(
+        scope,
+        action.data.contributorAccount,
+        action.coords.x,
+        action.coords.y,
+        action.data.resources
+      );
+    }
+
+    // 3b'. Reverse push stats adjustment if this was a PUSH_CONTRIBUTION_EDIT action
+    if (
+      action.type === "PUSH_CONTRIBUTION_EDIT" &&
+      action.data.accountName &&
+      action.data.oldAmount !== undefined &&
+      action.data.newAmount !== undefined
+    ) {
+      const delta = action.data.newAmount - action.data.oldAmount;
+      removePushContribution(
+        scope,
+        action.data.accountName,
+        action.coords.x,
+        action.coords.y,
+        delta
+      );
+    }
+
+    // 3b''. Reverse push stats transfer if this was a PUSH_CONTRIBUTION_TRANSFER action
+    if (
+      action.type === "PUSH_CONTRIBUTION_TRANSFER" &&
+      action.data.fromAccount &&
+      action.data.toAccount &&
+      action.data.transferredAmount
+    ) {
+      removePushContribution(
+        scope,
+        action.data.fromAccount,
+        action.coords.x,
+        action.coords.y,
+        -action.data.transferredAmount
+      );
+      removePushContribution(
+        scope,
+        action.data.toAccount,
+        action.coords.x,
+        action.coords.y,
+        action.data.transferredAmount
+      );
+    }
+
+    // 3c. Reverse stats contribution if this was a DEF_CALL_TROOPS_SENT action
+    if (action.type === "DEF_CALL_TROOPS_SENT" && action.data.troops) {
+      removeContribution(
+        scope,
+        action.data.contributorId ?? action.userId,
+        action.coords.x,
+        action.coords.y,
+        action.data.troops
+      );
+    }
+
+    // 3c'. Reverse the stats change of a DEF_CALL_CONTRIBUTION_EDIT action
+    if (action.type === "DEF_CALL_CONTRIBUTION_EDIT" && action.data.contributorId) {
+      const delta = (action.data.newAmount ?? 0) - (action.data.oldAmount ?? 0);
+      if (delta !== 0) {
+        recordContribution(scope, action.data.contributorId, action.coords.x, action.coords.y, -delta);
+      }
+    }
+
+    // 3d. Reverse a manual stats adjustment
+    if (action.type === "STATS_ADJUST" && action.data.troops && action.data.contributorId) {
+      recordContribution(
+        scope,
+        action.data.contributorId,
+        action.coords.x,
+        action.coords.y,
+        -action.data.troops
+      );
+    }
+
+    return undoResult;
+  });
   if (!result.success) {
     return { success: false, error: result.message };
-  }
-
-  // 3. Reverse stats contribution if this was a TROOPS_SENT action
-  if (action.type === "TROOPS_SENT" && action.data.troops && action.data.contributorId) {
-    removeContribution(
-      scope,
-      action.data.contributorId,
-      action.coords.x,
-      action.coords.y,
-      action.data.troops
-    );
-  }
-
-  // 3b. Reverse push stats contribution if this was a PUSH_RESOURCES_SENT action
-  if (action.type === "PUSH_RESOURCES_SENT" && action.data.resources && action.data.contributorAccount) {
-    removePushContribution(
-      scope,
-      action.data.contributorAccount,
-      action.coords.x,
-      action.coords.y,
-      action.data.resources
-    );
-  }
-
-  // 3b'. Reverse push stats adjustment if this was a PUSH_CONTRIBUTION_EDIT action
-  if (
-    action.type === "PUSH_CONTRIBUTION_EDIT" &&
-    action.data.accountName &&
-    action.data.oldAmount !== undefined &&
-    action.data.newAmount !== undefined
-  ) {
-    const delta = action.data.newAmount - action.data.oldAmount;
-    removePushContribution(
-      scope,
-      action.data.accountName,
-      action.coords.x,
-      action.coords.y,
-      delta
-    );
-  }
-
-  // 3b''. Reverse push stats transfer if this was a PUSH_CONTRIBUTION_TRANSFER action
-  if (
-    action.type === "PUSH_CONTRIBUTION_TRANSFER" &&
-    action.data.fromAccount &&
-    action.data.toAccount &&
-    action.data.transferredAmount
-  ) {
-    removePushContribution(
-      scope,
-      action.data.fromAccount,
-      action.coords.x,
-      action.coords.y,
-      -action.data.transferredAmount
-    );
-    removePushContribution(
-      scope,
-      action.data.toAccount,
-      action.coords.x,
-      action.coords.y,
-      action.data.transferredAmount
-    );
-  }
-
-  // 3c. Reverse stats contribution if this was a DEF_CALL_TROOPS_SENT action
-  if (action.type === "DEF_CALL_TROOPS_SENT" && action.data.troops) {
-    removeContribution(
-      scope,
-      action.data.contributorId ?? action.userId,
-      action.coords.x,
-      action.coords.y,
-      action.data.troops
-    );
-  }
-
-  // 3c'. Reverse the stats change of a DEF_CALL_CONTRIBUTION_EDIT action
-  if (action.type === "DEF_CALL_CONTRIBUTION_EDIT" && action.data.contributorId) {
-    const delta = (action.data.newAmount ?? 0) - (action.data.oldAmount ?? 0);
-    if (delta !== 0) {
-      recordContribution(scope, action.data.contributorId, action.coords.x, action.coords.y, -delta);
-    }
-  }
-
-  // 3d. Reverse a manual stats adjustment
-  if (action.type === "STATS_ADJUST" && action.data.troops && action.data.contributorId) {
-    recordContribution(
-      scope,
-      action.data.contributorId,
-      action.coords.x,
-      action.coords.y,
-      -action.data.troops
-    );
   }
 
   // 4. Update the appropriate message/channel based on action type
@@ -172,7 +180,11 @@ export async function executeUndoAction(
   } else if (isScoutAction(action)) {
     await deleteScoutCard(client, action.data.channelIdForCard, action.data.messageId);
   } else if (!isStatsAction(action)) {
-    await updateGlobalMessage(client, scope);
+    try {
+      await updateGlobalMessage(client, scope);
+    } catch (error) {
+      console.error("[Undo] stack panel:", error);
+    }
   }
 
   // 5. Get description of what was undone

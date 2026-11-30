@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import {
   reportResourcesSent,
   getPushRequestById,
@@ -43,27 +44,45 @@ export async function executePushSentAction(
   }
   const { requestId } = targetResult;
 
-  // 3. Get request before modification (deep copy for undo)
-  const requestBefore = getPushRequestById(scope, requestId);
-  if (!requestBefore) {
-    return { success: false, error: errors.notFound("push request", requestId) };
-  }
-  if (requestBefore.closed) {
-    return { success: false, error: "⚠️ **This push request is closed.** Undo the close first if it was a mistake." };
-  }
-  const previousState: PushRequest = {
-    ...requestBefore,
-    contributors: [...requestBefore.contributors],
-  };
+  // 3-5. Snapshot, update request, record stats and undo history atomically
+  const saved = transaction(() => {
+    const requestBefore = getPushRequestById(scope, requestId);
+    if (!requestBefore) {
+      return { ok: false as const, error: errors.notFound("push request", requestId) };
+    }
+    if (requestBefore.closed) {
+      return { ok: false as const, error: "⚠️ **This push request is closed.** Undo the close first if it was a mistake." };
+    }
+    const previousState: PushRequest = {
+      ...requestBefore,
+      contributors: [...requestBefore.contributors],
+    };
 
-  // 4. Perform the operation
-  const result = reportResourcesSent(scope, requestId, accountName, resources);
-  if ("error" in result) {
-    return { success: false, error: result.error };
-  }
+    const result = reportResourcesSent(scope, requestId, accountName, resources);
+    if ("error" in result) {
+      return { ok: false as const, error: result.error };
+    }
 
-  // 5. Record contribution to stats
-  recordPushContribution(scope, accountName, result.request.x, result.request.y, resources);
+    recordPushContribution(scope, accountName, result.request.x, result.request.y, resources);
+
+    const actionId = recordAction(scope, {
+      type: "PUSH_RESOURCES_SENT",
+      userId,
+      coords: { x: result.request.x, y: result.request.y },
+      requestId,
+      previousPushState: previousState,
+      data: {
+        resources,
+        contributorAccount: accountName,
+        pushDidComplete: result.isComplete && !result.wasAlreadyComplete,
+      },
+    });
+    return { ok: true as const, result, actionId };
+  });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { result, actionId } = saved;
 
   // 6. Get village info for display
   const village = await getVillageAt(
@@ -87,20 +106,6 @@ export async function executePushSentAction(
   const confirmText = result.isComplete && !result.wasAlreadyComplete
     ? `✅ Push to ${villageDisplay} is complete: **${formatResources(result.request.resourcesSent)} / ${formatResources(result.request.resourcesNeeded)}**.`
     : `✅ Added **${formatResources(resources)}** resources to ${villageDisplay}. Now **${formatResources(result.request.resourcesSent)} / ${formatResources(result.request.resourcesNeeded)}**.`;
-
-  // 8. Record action for undo
-  const actionId = recordAction(scope, {
-    type: "PUSH_RESOURCES_SENT",
-    userId,
-    coords: { x: result.request.x, y: result.request.y },
-    requestId,
-    previousPushState: previousState,
-    data: {
-      resources,
-      contributorAccount: accountName,
-      pushDidComplete: result.isComplete && !result.wasAlreadyComplete,
-    },
-  });
 
   // 9. Update the card, or mark complete
   if (result.isComplete && !result.wasAlreadyComplete) {

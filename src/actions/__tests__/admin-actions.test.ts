@@ -3,6 +3,10 @@ import { PermissionFlagsBits } from "discord.js";
 import { configAdmins, makeContext, notConfigAdmins, SCOPE } from "./gate-helpers";
 import { checkCommandDefault, checkConfigAdmin } from "../permissions";
 
+vi.mock("../../db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../db")>()),
+  transaction: <T>(fn: () => T) => fn(),
+}));
 vi.mock("../../services/stats", () => ({ resetStats: vi.fn(), recordContribution: vi.fn() }));
 vi.mock("../../services/action-history", () => ({ recordAction: vi.fn().mockReturnValue(7) }));
 vi.mock("../../services/push-stats", () => ({

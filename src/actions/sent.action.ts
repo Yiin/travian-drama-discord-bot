@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import {
   reportTroopsSent,
   getRequestById,
@@ -31,38 +32,42 @@ export async function executeSentAction(
   }
   const { requestId } = targetResult;
 
-  // 2. Snapshot request before modification (for undo)
-  const requestBefore = getRequestById(scope, requestId);
-  if (!requestBefore) {
-    return { success: false, error: `Request #${requestId} not found.` };
-  }
-  const snapshot: DefenseRequest = {
-    ...requestBefore,
-    contributors: requestBefore.contributors.map((c) => ({ ...c })),
-  };
+  // 2-5. Snapshot, update request, record stats and undo history atomically
+  const saved = transaction(() => {
+    const requestBefore = getRequestById(scope, requestId);
+    if (!requestBefore) {
+      return { ok: false as const, error: `Request #${requestId} not found.` };
+    }
+    const snapshot: DefenseRequest = {
+      ...requestBefore,
+      contributors: requestBefore.contributors.map((c) => ({ ...c })),
+    };
 
-  // 3. Perform the operation
-  const result = reportTroopsSent(scope, requestId, creditUserId, troops);
-  if ("error" in result) {
-    return { success: false, error: result.error };
-  }
+    const result = reportTroopsSent(scope, requestId, creditUserId, troops);
+    if ("error" in result) {
+      return { ok: false as const, error: result.error };
+    }
 
-  // 4. Record contribution to stats
-  recordContribution(scope, creditUserId, snapshot.x, snapshot.y, troops);
+    recordContribution(scope, creditUserId, snapshot.x, snapshot.y, troops);
 
-  // 5. Record action for undo support
-  const actionId = recordAction(scope, {
-    type: "TROOPS_SENT",
-    userId,
-    coords: { x: snapshot.x, y: snapshot.y },
-    requestId,
-    previousState: snapshot,
-    data: {
-      troops,
-      contributorId: creditUserId,
-      didComplete: result.isComplete,
-    },
+    const actionId = recordAction(scope, {
+      type: "TROOPS_SENT",
+      userId,
+      coords: { x: snapshot.x, y: snapshot.y },
+      requestId,
+      previousState: snapshot,
+      data: {
+        troops,
+        contributorId: creditUserId,
+        didComplete: result.isComplete,
+      },
+    });
+    return { ok: true as const, result, actionId };
   });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { result, actionId } = saved;
 
   // 6. Get village info for display
   const village = await getVillageAt(
@@ -90,7 +95,11 @@ export async function executeSentAction(
 
   // 8. Update global message
   const lastAction: LastActionInfo = { text: actionText, undoId: actionId };
-  await updateGlobalMessage(client, scope, lastAction);
+  try {
+    await updateGlobalMessage(client, scope, lastAction);
+  } catch (error) {
+    console.error("[Sent] stack panel:", error);
+  }
 
   return {
     success: true,

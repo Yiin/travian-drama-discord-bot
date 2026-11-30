@@ -1,4 +1,5 @@
 import { Client, time, TimestampStyles } from "discord.js";
+import { transaction } from "../db";
 import { ensureMapData, getVillageAt, formatVillageDisplay } from "../services/map-data";
 import { parseAndValidateCoords } from "./validation";
 import { ActionContext, PlainActionResult, ScoutRequestActionInput, ScoutRequestActionResult } from "./types";
@@ -68,14 +69,17 @@ export async function executeScoutRequestAction(
     removeScoutRequest(scope, created.id);
     return { success: false, error: errors.channelGone("scout") };
   }
-  pruneScoutRequests(scope);
-  const request = getScoutRequest(scope, created.id) ?? created;
-  const actionId = recordAction(scope, {
-    type: "SCOUT_REQUEST_ADD",
-    userId,
-    coords: { x, y },
-    requestId: request.id,
-    data: { channelIdForCard: request.channelId, messageId: request.messageId },
+  const { request, actionId } = transaction(() => {
+    pruneScoutRequests(scope);
+    const current = getScoutRequest(scope, created.id) ?? created;
+    const id = recordAction(scope, {
+      type: "SCOUT_REQUEST_ADD",
+      userId,
+      coords: { x, y },
+      requestId: current.id,
+      data: { channelIdForCard: current.channelId, messageId: current.messageId },
+    });
+    return { request: current, actionId: id };
   });
 
   return {
@@ -168,9 +172,13 @@ export async function executeScoutResultAction(
  * when the scouts land.
  */
 export async function completeScout(client: Client, scope: Scope, scoutId: number, reportUrl?: string): Promise<boolean> {
-  const done = markScoutDone(scope, scoutId, reportUrl);
+  const done = transaction(() => {
+    const completed = markScoutDone(scope, scoutId, reportUrl);
+    if (!completed) return null;
+    if (completed.messageId) cancelScoutNotifications(completed.messageId);
+    return completed;
+  });
   if (!done) return false;
-  if (done.messageId) cancelScoutNotifications(done.messageId);
   await updateScoutCard(client, scope, done);
   return true;
 }

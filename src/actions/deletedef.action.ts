@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import {
   removeRequest,
   getRequestById,
@@ -49,26 +50,36 @@ export async function executeDeleteDefAction(
     ? formatVillageDisplay(config.serverKey!, village)
     : `[(${existingRequest.x}|${existingRequest.y})](${getMapLink(config.serverKey!, existingRequest)})`;
 
-  // 4. Delete the request
-  const success = removeRequest(scope, requestId);
-  if (!success) {
-    return { success: false, error: `Failed to delete request #${requestId}.` };
-  }
+  // 4-5. Delete the request and record for undo atomically
+  const saved = transaction(() => {
+    const removed = removeRequest(scope, requestId);
+    if (!removed) {
+      return { ok: false as const, error: `Failed to delete request #${requestId}.` };
+    }
 
-  // 5. Record the action for undo support
-  const actionId = recordAction(scope, {
-    type: "REQUEST_DELETED",
-    userId,
-    coords: { x: snapshot.x, y: snapshot.y },
-    requestId,
-    previousState: snapshot,
-    data: {},
+    const actionId = recordAction(scope, {
+      type: "REQUEST_DELETED",
+      userId,
+      coords: { x: snapshot.x, y: snapshot.y },
+      requestId,
+      previousState: snapshot,
+      data: {},
+    });
+    return { ok: true as const, actionId };
   });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { actionId } = saved;
 
   // 6. Build action text, update the global message, post the audit line
   const actionText = `<@${userId}> deleted request #${requestId}: ${villageDisplay}`;
   const confirmText = `✅ Deleted request #${requestId}: ${villageDisplay}.`;
-  await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  try {
+    await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  } catch (error) {
+    console.error("[DeleteDef] stack panel:", error);
+  }
 
   return {
     success: true,

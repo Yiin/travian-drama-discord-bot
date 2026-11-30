@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import {
   closeRequest,
   getRequestById,
@@ -48,24 +49,31 @@ export async function executeDefCallCloseAction(
     contributors: [...request.contributors],
   };
 
-  const closed = closeRequest(scope, requestId);
-  if ("error" in closed) {
-    return { success: false, error: closed.error };
+  const saved = transaction(() => {
+    const closed = closeRequest(scope, requestId);
+    if ("error" in closed) {
+      return { ok: false as const, error: closed.error };
+    }
+
+    const actionId = recordAction(scope, {
+      type: "DEF_CALL_CLOSED",
+      userId,
+      coords: { x: request.x, y: request.y },
+      requestId,
+      previousDefCallState: previousState,
+      data: {
+        channelId: request.channelId,
+      },
+    });
+    return { ok: true as const, closed, actionId };
+  });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
   }
+  const { closed, actionId } = saved;
 
   cancelLanding(scope, requestId);
   await updateDefCallCard(client, scope, closed);
-
-  const actionId = recordAction(scope, {
-    type: "DEF_CALL_CLOSED",
-    userId,
-    coords: { x: request.x, y: request.y },
-    requestId,
-    previousDefCallState: previousState,
-    data: {
-      channelId: request.channelId,
-    },
-  });
 
   const result: DefCallCloseActionSuccess = {
     success: true,

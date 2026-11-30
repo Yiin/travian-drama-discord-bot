@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import {
   reportTroopsSent,
   getRequestById,
@@ -37,37 +38,44 @@ export async function executeDefCallSentAction(
   }
   const { accountName } = accountResult;
 
-  const requestBefore = getRequestById(scope, requestId);
-  if (!requestBefore) {
-    return { success: false, error: errors.notFound("defense call", requestId) };
-  }
-  if (requestBefore.closed) {
-    return { success: false, error: errors.defCallClosed() };
-  }
-  const result = reportTroopsSent(scope, requestId, accountName, troops);
-  if ("error" in result) {
-    return { success: false, error: result.error };
-  }
+  const saved = transaction(() => {
+    const requestBefore = getRequestById(scope, requestId);
+    if (!requestBefore) {
+      return { ok: false as const, error: errors.notFound("defense call", requestId) };
+    }
+    if (requestBefore.closed) {
+      return { ok: false as const, error: errors.defCallClosed() };
+    }
+    const result = reportTroopsSent(scope, requestId, accountName, troops);
+    if ("error" in result) {
+      return { ok: false as const, error: result.error };
+    }
 
-  recordContribution(
-    scope,
-    creditedUserId,
-    result.request.x,
-    result.request.y,
-    troops
-  );
+    recordContribution(
+      scope,
+      creditedUserId,
+      result.request.x,
+      result.request.y,
+      troops
+    );
 
-  const actionId = recordAction(scope, {
-    type: "DEF_CALL_TROOPS_SENT",
-    userId,
-    coords: { x: result.request.x, y: result.request.y },
-    requestId,
-    data: {
-      troops,
-      contributorAccount: accountName,
-      contributorId: creditedUserId,
-    },
+    const actionId = recordAction(scope, {
+      type: "DEF_CALL_TROOPS_SENT",
+      userId,
+      coords: { x: result.request.x, y: result.request.y },
+      requestId,
+      data: {
+        troops,
+        contributorAccount: accountName,
+        contributorId: creditedUserId,
+      },
+    });
+    return { ok: true as const, result, actionId };
   });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { result, actionId } = saved;
 
   await updateDefCallCard(client, scope, result.request);
   await refreshHubChannel(client, scope);

@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import { updatePushRequest, getPushRequestById, PushRequest } from "../services/push-requests";
 import { getVillageAt, formatVillageDisplay } from "../services/map-data";
 import { updatePushCard, postContributionMessage } from "../services/push-message";
@@ -31,27 +32,33 @@ export async function executePushEditAction(
 
   const oldAmount = request.resourcesNeeded;
 
-  // 2. Update the request
-  const result = updatePushRequest(scope, requestId, { resourcesNeeded });
-  if ("error" in result) {
-    return { success: false, error: result.error };
+  // 2. Update the request and record for undo atomically
+  const saved = transaction(() => {
+    const result = updatePushRequest(scope, requestId, { resourcesNeeded });
+    if ("error" in result) {
+      return { ok: false as const, error: result.error };
+    }
+
+    const actionId = recordAction(scope, {
+      type: "PUSH_REQUEST_EDIT",
+      userId,
+      coords: { x: request.x, y: request.y },
+      requestId,
+      previousPushState: previousState,
+      data: {
+        resourcesNeeded,
+        previousResourcesNeeded: oldAmount,
+      },
+    });
+    return { ok: true as const, result, actionId };
+  });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
   }
+  const { result, actionId } = saved;
 
   // 3. Get village info for display
   const village = await getVillageAt(config.serverKey!, request.x, request.y);
-
-  // 4. Record action for undo
-  const actionId = recordAction(scope, {
-    type: "PUSH_REQUEST_EDIT",
-    userId,
-    coords: { x: request.x, y: request.y },
-    requestId,
-    previousPushState: previousState,
-    data: {
-      resourcesNeeded,
-      previousResourcesNeeded: oldAmount,
-    },
-  });
 
   // 5. Build action text
   const villageDisplay = village

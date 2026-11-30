@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import { moveRequest, getRequestById, getRequestPosition } from "../services/defense-requests";
 import { updateGlobalMessage } from "../services/defense-message";
 import { recordAction } from "../services/action-history";
@@ -17,28 +18,38 @@ export async function executeMoveAction(
   const denied = checkPermission(context, "manage");
   if (denied) return { success: false, error: denied };
 
-  const request = getRequestById(scope, requestId);
-  const fromPosition = getRequestPosition(scope, requestId);
+  // 1-2. Execute the move and record for undo atomically
+  const saved = transaction(() => {
+    const request = getRequestById(scope, requestId);
+    const fromPosition = getRequestPosition(scope, requestId);
 
-  // 1. Execute the move
-  const result = moveRequest(scope, requestId, toPosition);
-  if (!result.success) {
-    return { success: false, error: result.error! };
-  }
+    const result = moveRequest(scope, requestId, toPosition);
+    if (!result.success) {
+      return { ok: false as const, error: result.error! };
+    }
 
-  // 2. Record for undo
-  const actionId = recordAction(scope, {
-    type: "REQUEST_MOVED",
-    userId,
-    coords: { x: request?.x ?? 0, y: request?.y ?? 0 },
-    requestId,
-    data: { fromPosition, toPosition },
+    const actionId = recordAction(scope, {
+      type: "REQUEST_MOVED",
+      userId,
+      coords: { x: request?.x ?? 0, y: request?.y ?? 0 },
+      requestId,
+      data: { fromPosition, toPosition },
+    });
+    return { ok: true as const, actionId };
   });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { actionId } = saved;
 
   // 3. Build action text, update the global message, post the audit line
   const actionText = `<@${userId}> moved request #${requestId} to position ${toPosition}`;
   const confirmText = `✅ Moved request #${requestId} to position ${toPosition}.`;
-  await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  try {
+    await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  } catch (error) {
+    console.error("[Move] stack panel:", error);
+  }
 
   return {
     success: true,

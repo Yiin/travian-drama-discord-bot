@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import { getPushRequestById, setPushRequestClosed, PushRequest } from "../services/push-requests";
 import { getVillageAt, formatVillageDisplay } from "../services/map-data";
 import { archivePushThread, updatePushCard } from "../services/push-message";
@@ -31,21 +32,28 @@ export async function executePushCloseAction(
   if (denied) return { success: false, error: denied };
 
   const previousState: PushRequest = { ...request, contributors: [...request.contributors] };
-  const closed = setPushRequestClosed(scope, requestId, true);
-  if (!closed) {
-    return { success: false, error: errors.notFound("push request", requestId) };
+  const saved = transaction(() => {
+    const closed = setPushRequestClosed(scope, requestId, true);
+    if (!closed) {
+      return { ok: false as const, error: errors.notFound("push request", requestId) };
+    }
+
+    const actionId = recordAction(scope, {
+      type: "PUSH_REQUEST_CLOSED",
+      userId,
+      coords: { x: request.x, y: request.y },
+      requestId,
+      previousPushState: previousState,
+      data: { channelId: request.channelId },
+    });
+    return { ok: true as const, closed, actionId };
+  });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
   }
+  const { closed, actionId } = saved;
 
   await updatePushCard(client, scope, closed);
-
-  const actionId = recordAction(scope, {
-    type: "PUSH_REQUEST_CLOSED",
-    userId,
-    coords: { x: request.x, y: request.y },
-    requestId,
-    previousPushState: previousState,
-    data: { channelId: request.channelId },
-  });
 
   const village = config.serverKey ? await getVillageAt(config.serverKey, request.x, request.y) : null;
   const villageDisplay = village && config.serverKey

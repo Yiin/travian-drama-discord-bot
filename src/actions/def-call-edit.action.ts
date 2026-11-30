@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import { getRequestById, setContributorTroops } from "../services/def-calls";
 import { recordContribution } from "../services/stats";
 import { recordAction } from "../services/action-history";
@@ -32,40 +33,47 @@ export async function executeDefCallEditAction(
   }
   const { accountName } = accountResult;
 
-  const requestBefore = getRequestById(scope, requestId);
-  if (!requestBefore) {
-    return { success: false, error: errors.notFound("defense call", requestId) };
-  }
-  if (requestBefore.closed) {
-    return { success: false, error: errors.defCallClosed() };
-  }
-  if (!requestBefore.contributors.some((c) => c.accountName === accountName)) {
-    return { success: false, error: errors.noTroopsReported(accountName) };
-  }
+  const saved = transaction(() => {
+    const requestBefore = getRequestById(scope, requestId);
+    if (!requestBefore) {
+      return { ok: false as const, error: errors.notFound("defense call", requestId) };
+    }
+    if (requestBefore.closed) {
+      return { ok: false as const, error: errors.defCallClosed() };
+    }
+    if (!requestBefore.contributors.some((c) => c.accountName === accountName)) {
+      return { ok: false as const, error: errors.noTroopsReported(accountName) };
+    }
 
-  const result = setContributorTroops(scope, requestId, accountName, troops);
-  if ("error" in result) {
-    return { success: false, error: result.error };
-  }
-  const { request, previousTroops } = result;
+    const result = setContributorTroops(scope, requestId, accountName, troops);
+    if ("error" in result) {
+      return { ok: false as const, error: result.error };
+    }
+    const { request, previousTroops } = result;
 
-  const delta = troops - previousTroops;
-  if (delta !== 0) {
-    recordContribution(scope, creditedUserId, request.x, request.y, delta);
-  }
+    const delta = troops - previousTroops;
+    if (delta !== 0) {
+      recordContribution(scope, creditedUserId, request.x, request.y, delta);
+    }
 
-  const actionId = recordAction(scope, {
-    type: "DEF_CALL_CONTRIBUTION_EDIT",
-    userId,
-    coords: { x: request.x, y: request.y },
-    requestId,
-    data: {
-      contributorAccount: accountName,
-      contributorId: creditedUserId,
-      oldAmount: previousTroops,
-      newAmount: troops,
-    },
+    const actionId = recordAction(scope, {
+      type: "DEF_CALL_CONTRIBUTION_EDIT",
+      userId,
+      coords: { x: request.x, y: request.y },
+      requestId,
+      data: {
+        contributorAccount: accountName,
+        contributorId: creditedUserId,
+        oldAmount: previousTroops,
+        newAmount: troops,
+      },
+    });
+    return { ok: true as const, request, previousTroops, actionId };
   });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { request, previousTroops, actionId } = saved;
 
   await updateDefCallCard(client, scope, request);
   await refreshHubChannel(client, scope);

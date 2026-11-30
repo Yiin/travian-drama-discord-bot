@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { configAdmins, GUILD, makeContext, MANAGER_ROLE, SCOPE } from "./gate-helpers";
 import type { ScoutRequest } from "../../services/scout-requests";
 
+vi.mock("../../db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../db")>()),
+  transaction: <T>(fn: () => T) => fn(),
+}));
 vi.mock("../../services/map-data", () => ({
   ensureMapData: vi.fn().mockResolvedValue(true),
   getVillageAt: vi.fn().mockResolvedValue(null),

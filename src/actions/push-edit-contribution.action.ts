@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import { updateContributorResources, getPushRequestById, PushRequest } from "../services/push-requests";
 import { getVillageAt, formatVillageDisplay } from "../services/map-data";
 import { updatePushCard, postContributionMessage } from "../services/push-message";
@@ -34,34 +35,39 @@ export async function executePushEditContributionAction(
     contributors: request.contributors.map(c => ({ ...c })),
   };
 
-  // 2. Update the contributor's resources
-  const result = updateContributorResources(scope, requestId, accountName, newAmount);
-  if (!result.success) {
-    return { success: false, error: result.error! };
+  // 2-3. Update contributor resources, adjust stats, and record for undo atomically
+  const saved = transaction(() => {
+    const result = updateContributorResources(scope, requestId, accountName, newAmount);
+    if (!result.success) {
+      return { ok: false as const, error: result.error! };
+    }
+
+    const oldAmount = result.previousAmount!;
+    const adjustment = newAmount - oldAmount;
+
+    adjustContributionStats(scope, accountName, request.x, request.y, adjustment);
+
+    const actionId = recordAction(scope, {
+      type: "PUSH_CONTRIBUTION_EDIT",
+      userId,
+      coords: { x: request.x, y: request.y },
+      requestId,
+      previousPushState: previousState,
+      data: {
+        accountName,
+        oldAmount,
+        newAmount,
+      },
+    });
+    return { ok: true as const, result, oldAmount, actionId };
+  });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
   }
-
-  const oldAmount = result.previousAmount!;
-  const adjustment = newAmount - oldAmount;
-
-  // 3. Adjust stats
-  adjustContributionStats(scope, accountName, request.x, request.y, adjustment);
+  const { result, oldAmount, actionId } = saved;
 
   // 4. Get village info for display
   const village = await getVillageAt(config.serverKey!, request.x, request.y);
-
-  // 5. Record action for undo
-  const actionId = recordAction(scope, {
-    type: "PUSH_CONTRIBUTION_EDIT",
-    userId,
-    coords: { x: request.x, y: request.y },
-    requestId,
-    previousPushState: previousState,
-    data: {
-      accountName,
-      oldAmount,
-      newAmount,
-    },
-  });
 
   // 6. Build action text
   const villageDisplay = village

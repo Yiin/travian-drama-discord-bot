@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import { addRequest } from "../services/defense-requests";
 import {
   getVillageAt,
@@ -48,30 +49,36 @@ export async function executeStackAction(
   // 3. Get village info (may be null for new/unknown villages)
   const village = await getVillageAt(config.serverKey!, x, y);
 
-  // 4. Add the request (multiple requests per coordinate allowed)
-  const result = addRequest(
-    scope,
-    x,
-    y,
-    troopsNeeded,
-    message,
-    userId,
-  );
-  if ("error" in result) {
-    return { success: false, error: result.error };
-  }
-
-  // 5. Record the action for undo support
-  const actionId = recordAction(scope, {
-    type: "DEF_ADD",
-    userId,
-    coords: { x, y },
-    requestId: result.requestId,
-    data: {
+  // 4-5. Add the request and record the action atomically
+  const saved = transaction(() => {
+    const result = addRequest(
+      scope,
+      x,
+      y,
       troopsNeeded,
       message,
-    },
+      userId,
+    );
+    if ("error" in result) {
+      return { ok: false as const, error: result.error };
+    }
+
+    const actionId = recordAction(scope, {
+      type: "DEF_ADD",
+      userId,
+      coords: { x, y },
+      requestId: result.requestId,
+      data: {
+        troopsNeeded,
+        message,
+      },
+    });
+    return { ok: true as const, requestId: result.requestId, actionId };
   });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { requestId, actionId } = saved;
 
   // 6. Build action text
   const villageDisplay = village
@@ -80,18 +87,22 @@ export async function executeStackAction(
   const allianceInfo = village?.allianceName
     ? ` [${village.allianceName}]`
     : "";
-  const actionText = `<@${userId}> created request #${result.requestId}: ${villageDisplay}${allianceInfo} - needs ${formatTroops(troopsNeeded)} troops`;
-  const confirmText = `✅ Created request #${result.requestId}: ${villageDisplay}${allianceInfo}. Needs **${formatTroops(troopsNeeded)}** troops.`;
+  const actionText = `<@${userId}> created request #${requestId}: ${villageDisplay}${allianceInfo} - needs ${formatTroops(troopsNeeded)} troops`;
+  const confirmText = `✅ Created request #${requestId}: ${villageDisplay}${allianceInfo}. Needs **${formatTroops(troopsNeeded)}** troops.`;
 
   // 7. Update the global message and post the audit line
-  await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  try {
+    await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  } catch (error) {
+    console.error("[Stack] stack panel:", error);
+  }
 
   return {
     success: true,
     actionId,
     actionText,
     confirmText,
-    requestId: result.requestId,
+    requestId,
     villageName: village?.villageName ?? "Unknown/new village",
     playerName: village?.playerName ?? "Unknown",
     allianceName: village?.allianceName,

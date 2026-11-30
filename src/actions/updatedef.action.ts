@@ -1,3 +1,4 @@
+import { transaction } from "../db";
 import {
   updateRequest,
   getRequestById,
@@ -58,26 +59,32 @@ export async function executeUpdateDefAction(
   const newTroopsNeeded = troopsNeeded !== undefined ? troopsNeeded : existingRequest.troopsNeeded;
   const willComplete = newTroopsSent >= newTroopsNeeded;
 
-  // 6. Update the request
-  const result = updateRequest(scope, requestId, updates);
-  if ("error" in result) {
-    return { success: false, error: result.error };
-  }
+  // 6-7. Update the request and record for undo atomically
+  const saved = transaction(() => {
+    const result = updateRequest(scope, requestId, updates);
+    if ("error" in result) {
+      return { ok: false as const, error: result.error };
+    }
 
-  // 7. Record the action for undo support
-  const actionId = recordAction(scope, {
-    type: "ADMIN_UPDATE",
-    userId,
-    coords: { x: snapshot.x, y: snapshot.y },
-    requestId,
-    previousState: snapshot,
-    data: {
-      previousTroopsSent: snapshot.troopsSent,
-      previousTroopsNeeded: snapshot.troopsNeeded,
-      previousMessage: snapshot.message,
-      adminDidComplete: willComplete,
-    },
+    const actionId = recordAction(scope, {
+      type: "ADMIN_UPDATE",
+      userId,
+      coords: { x: snapshot.x, y: snapshot.y },
+      requestId,
+      previousState: snapshot,
+      data: {
+        previousTroopsSent: snapshot.troopsSent,
+        previousTroopsNeeded: snapshot.troopsNeeded,
+        previousMessage: snapshot.message,
+        adminDidComplete: willComplete,
+      },
+    });
+    return { ok: true as const, result, actionId };
   });
+  if (!saved.ok) {
+    return { success: false, error: saved.error };
+  }
+  const { result, actionId } = saved;
 
   // 8. Build updated fields list
   const updatedFields: string[] = [];
@@ -90,7 +97,11 @@ export async function executeUpdateDefAction(
   const confirmText = `✅ Updated request #${requestId}: ${updatedFields.join(", ")}.`;
 
   // 11. Update the global message and post the audit line
-  await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  try {
+    await updateGlobalMessage(client, scope, { text: actionText, undoId: actionId });
+  } catch (error) {
+    console.error("[UpdateDef] stack panel:", error);
+  }
 
   return {
     success: true,

@@ -1,4 +1,5 @@
 import { TextChannel } from "discord.js";
+import { transaction } from "../db";
 import {
   addSitter,
   deleteAccount,
@@ -73,13 +74,16 @@ export function executeAccountRenameAction(
   if (!oldName || !newName) return { success: false, error: errors.enterBothNames() };
   if (oldName === newName) return { success: false, error: errors.sameNames() };
 
-  const accountRenamed = renameAccount(context.guildId, oldName, newName);
-  let pushUpdates = 0;
-  let statsUpdates = 0;
-  for (const scope of guildScopes(context.guildId)) {
-    pushUpdates += renameAccountInPushRequests(scope, oldName, newName);
-    statsUpdates += renameAccountInPushStats(scope, oldName, newName);
-  }
+  const { accountRenamed, pushUpdates, statsUpdates } = transaction(() => {
+    const renamed = renameAccount(context.guildId, oldName, newName);
+    let push = 0;
+    let stats = 0;
+    for (const scope of guildScopes(context.guildId)) {
+      push += renameAccountInPushRequests(scope, oldName, newName);
+      stats += renameAccountInPushStats(scope, oldName, newName);
+    }
+    return { accountRenamed: renamed, pushUpdates: push, statsUpdates: stats };
+  });
   if (!accountRenamed && pushUpdates === 0 && statsUpdates === 0) {
     return { success: false, error: errors.accountNotFound(oldName) };
   }
