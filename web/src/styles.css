@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Theme tokens. Dark is the default (players live in Discord); light is a toggle.
+ * Gold is the brand and the "open" state, green is "fulfilled", slate is "landed" or "closed",
+ * the same three states the Discord cards use.
+ */
+:root {
+  --background: #f4f5f8;
+  --foreground: #151922;
+  --card: #ffffff;
+  --card-foreground: #151922;
+  --popover: #ffffff;
+  --popover-foreground: #151922;
+  --muted: #eceef3;
+  --muted-foreground: #5a6375;
+  --accent: #e9ecf2;
+  --accent-foreground: #151922;
+  --border: #dfe3ea;
+  --input: #d3d8e1;
+  --ring: #b67816;
+  --primary: #d6962b;
+  --primary-foreground: #1d1405;
+  --primary-text: #95600c;
+  --secondary: #e9ecf2;
+  --secondary-foreground: #151922;
+  --success: #1f8a5b;
+  --success-soft: #dcf3e8;
+  --danger: #c93c3c;
+  --danger-soft: #fbe3e3;
+  --info: #4752c4;
+  --info-soft: #e3e6fb;
+  --gold-soft: #f8ebd2;
+  --slate-soft: #e6e9ef;
+  --header: rgb(255 255 255 / 0.82);
+  --shadow-color: 220 30% 20%;
+}
+
+.dark {
+  --background: #0e1117;
+  --foreground: #e7eaf0;
+  --card: #151a22;
+  --card-foreground: #e7eaf0;
+  --popover: #1a202a;
+  --popover-foreground: #e7eaf0;
+  --muted: #1c222c;
+  --muted-foreground: #8d97a8;
+  --accent: #212833;
+  --accent-foreground: #e7eaf0;
+  --border: #252d39;
+  --input: #2f3845;
+  --ring: #e3ab42;
+  --primary: #e3ab42;
+  --primary-foreground: #1d1405;
+  --primary-text: #f0bf5f;
+  --secondary: #212833;
+  --secondary-foreground: #e7eaf0;
+  --success: #43b884;
+  --success-soft: #173126;
+  --danger: #f06a6a;
+  --danger-soft: #3a1c1f;
+  --info: #9aa4ff;
+  --info-soft: #23284a;
+  --gold-soft: #33280f;
+  --slate-soft: #222a35;
+  --header: rgb(14 17 23 / 0.78);
+  --shadow-color: 220 40% 2%;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-gold-soft: var(--gold-soft);
+  --color-slate-soft: var(--slate-soft);
+  --color-header: var(--header);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --shadow-card: 0 1px 2px hsl(var(--shadow-color) / 0.06), 0 1px 1px hsl(var(--shadow-color) / 0.04);
+  --shadow-pop: 0 12px 32px -8px hsl(var(--shadow-color) / 0.28), 0 2px 6px hsl(var(--shadow-color) / 0.12);
+  --animate-fade-in: fade-in 160ms var(--ease-out-quint);
+  --animate-pop-in: pop-in 180ms var(--ease-out-quint);
+  --animate-pulse-dot: pulse-dot 2.4s ease-out infinite;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+}
+@keyframes pulse-dot {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 6px transparent; }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 35%, transparent);
+  }
+}
+
+/* Reduced motion: keep fades, drop movement and the live-dot pulse. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes pop-in {
+    from { opacity: 0; }
+  }
+  *,
+  *::before,
+  *::after {
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
