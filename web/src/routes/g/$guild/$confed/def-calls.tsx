@@ -1,9 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "@/components/page-stub";
 import { validateNewRequest } from "@/lib/pages";
+import { DefCallsPage } from "@/pages/def-calls/def-calls-page";
 
-// shortcut: placeholder until the page lane fills this file.
 export const Route = createFileRoute("/g/$guild/$confed/def-calls")({
   validateSearch: validateNewRequest,
-  component: () => <PageStub page="def-calls" description="Incoming attacks that need defense, with landing times." />,
+  component: PageRoute,
 });
+
+function PageRoute() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return <DefCallsPage openNew={search.new} onNewHandled={() => void navigate({ search: {}, replace: true })} />;
+}

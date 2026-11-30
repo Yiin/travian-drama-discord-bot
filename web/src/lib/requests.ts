@@ -15,15 +15,21 @@ type Guild = (typeof rpc.api.g)[":guildId"];
 
 export type StackQueue = InferResponseType<Scoped["stack"]["$get"], 200>;
 export type StackRequest = StackQueue["requests"][number];
-export type DefCall = InferResponseType<Scoped["def-calls"][":id"]["$get"], 200>;
+// The list routes, not `/:id`: a route that can also answer 404 loses its 200 type.
+export type DefCall = InferResponseType<Scoped["def-calls"]["$get"], 200>[number];
 export type DefCallStatus = DefCall["status"];
-export type Push = InferResponseType<Scoped["pushes"][":id"]["$get"], 200>;
+export type Push = InferResponseType<Scoped["pushes"]["$get"], 200>[number];
 export type PushStatus = Push["status"];
 export type Scout = InferResponseType<Scoped["scouts"]["$get"], 200>[number];
 export type ScoutStatus = Scout["status"];
 export type HistoryRow = InferResponseType<Scoped["history"]["$get"], 200>[number];
 export type PushLeaderRow = InferResponseType<Scoped["push-stats"]["$get"], 200>[number];
-export type PlayerPushStats = InferResponseType<Scoped["push-stats"]["players"][":name"]["$get"], 200>;
+/** `getPlayerPushStats` (`src/services/push-stats.ts`), spelled out for the same 404 reason. */
+export interface PlayerPushStats {
+  accountName: string;
+  totalResources: number;
+  villages: { x: number; y: number; resources: number }[];
+}
 type Accounts = InferResponseType<Guild["accounts"]["$get"], 200>;
 type Lookup = InferResponseType<Guild["lookup"]["$get"], 200>;
 
