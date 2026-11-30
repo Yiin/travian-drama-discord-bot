@@ -1,0 +1,62 @@
+{
+  "1102334455667788990": {
+    "nextId": 4,
+    "hubButtonMessageId": "1402334455667789100",
+    "requests": [
+      {
+        "id": 1,
+        "x": -40,
+        "y": 12,
+        "landingAt": 1730010000,
+        "comment": "Catapult waves incoming",
+        "troopsNeeded": 25000,
+        "requesterId": "2102334455667788001",
+        "requesterAccount": "Alpha",
+        "troopsSent": 12500,
+        "contributors": [
+          { "accountName": "Bravo Ünïcödé", "troops": 7500 },
+          { "accountName": "Charlie", "troops": 5000 }
+        ],
+        "channelId": "1502334455667789001",
+        "messageId": "1602334455667789001",
+        "summaryMessageId": "1602334455667789002",
+        "createdAt": 1730000000000,
+        "closed": false
+      },
+      {
+        "id": 3,
+        "x": 15,
+        "y": 15,
+        "landingAt": 1729990000,
+        "requesterId": "2102334455667788002",
+        "requesterAccount": "Bravo Ünïcödé",
+        "troopsSent": 3000,
+        "contributors": [{ "accountName": "Alpha", "troops": 3000 }],
+        "channelId": "1502334455667789003",
+        "messageId": "1602334455667789003",
+        "createdAt": 1729980000000,
+        "closed": true,
+        "landed": true
+      }
+    ]
+  },
+  "1102334455667788990:c1": {
+    "nextId": 2,
+    "requests": [
+      {
+        "id": 1,
+        "x": 2,
+        "y": -9,
+        "landingAt": 1730020000,
+        "requesterId": "2102334455667788005",
+        "requesterAccount": "WingOne",
+        "troopsSent": 0,
+        "contributors": [],
+        "channelId": "1502334455667789010",
+        "messageId": "1602334455667789010",
+        "createdAt": 1730000200000,
+        "closed": false
+      }
+    ]
+  }
+}

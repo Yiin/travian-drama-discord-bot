@@ -1,0 +1,56 @@
+{
+  "1102334455667788990": {
+    "nextId": 3,
+    "requests": [
+      {
+        "id": 1,
+        "x": 14,
+        "y": -28,
+        "resourcesSent": 350000,
+        "resourcesNeeded": 500000,
+        "requesterId": "2102334455667788001",
+        "requesterAccount": "Alpha",
+        "createdAt": 1730000000000,
+        "completed": false,
+        "contributors": [
+          { "accountName": "Bravo Ünïcödé", "resources": 200000 },
+          { "accountName": "Charlie", "resources": 150000 }
+        ],
+        "channelId": "1702334455667789001",
+        "messageId": "1802334455667789001"
+      },
+      {
+        "id": 2,
+        "x": -5,
+        "y": 7,
+        "resourcesSent": 250000,
+        "resourcesNeeded": 250000,
+        "requesterId": "2102334455667788002",
+        "requesterAccount": "Bravo Ünïcödé",
+        "createdAt": 1730000100000,
+        "completed": true,
+        "closed": true,
+        "contributors": [{ "accountName": "Alpha", "resources": 250000 }],
+        "channelId": "1702334455667789002",
+        "messageId": "1802334455667789002"
+      }
+    ]
+  },
+  "1102334455667788990:c1": {
+    "nextId": 2,
+    "requests": [
+      {
+        "id": 1,
+        "x": 31,
+        "y": 42,
+        "resourcesSent": 0,
+        "resourcesNeeded": 1000000,
+        "requesterId": "2102334455667788005",
+        "requesterAccount": "WingOne",
+        "createdAt": 1730000300000,
+        "completed": false,
+        "contributors": []
+      }
+    ]
+  }
+}

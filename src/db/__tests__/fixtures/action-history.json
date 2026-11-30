@@ -1,0 +1,63 @@
+{
+  "1102334455667788990": {
+    "nextId": 4,
+    "actions": [
+      {
+        "id": 1,
+        "type": "DEF_ADD",
+        "userId": "2102334455667788001",
+        "timestamp": 1730000000000,
+        "coords": { "x": -12, "y": 45 },
+        "requestId": 2,
+        "data": { "troopsNeeded": 12000, "message": "Capital cropper" },
+        "undone": false
+      },
+      {
+        "id": 2,
+        "type": "TROOPS_SENT",
+        "userId": "2102334455667788002",
+        "timestamp": 1730000030000,
+        "coords": { "x": -12, "y": 45 },
+        "requestId": 2,
+        "previousState": {
+          "id": 2,
+          "x": -12,
+          "y": 45,
+          "troopsSent": 0,
+          "troopsNeeded": 12000,
+          "message": "Capital cropper",
+          "requesterId": "2102334455667788001",
+          "createdAt": 1730000000000,
+          "contributors": []
+        },
+        "data": { "troops": 3000, "contributorId": "2102334455667788002", "didComplete": false },
+        "undone": true
+      },
+      {
+        "id": 3,
+        "type": "PUSH_REQUEST_ADD",
+        "userId": "2102334455667788001",
+        "timestamp": 1730000050000,
+        "coords": { "x": 14, "y": -28 },
+        "requestId": 1,
+        "data": { "resourcesNeeded": 500000 },
+        "undone": false
+      }
+    ]
+  },
+  "1102334455667788990:c1": {
+    "nextId": 2,
+    "actions": [
+      {
+        "id": 1,
+        "type": "DEF_CALL_REQUEST_ADD",
+        "userId": "2102334455667788005",
+        "timestamp": 1730000200000,
+        "coords": { "x": 2, "y": -9 },
+        "requestId": 1,
+        "data": {},
+        "undone": false
+      }
+    ]
+  }
+}

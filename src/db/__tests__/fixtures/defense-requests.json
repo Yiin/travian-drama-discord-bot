@@ -1,0 +1,58 @@
+{
+  "1102334455667788990": {
+    "globalMessageId": "1402334455667789001",
+    "nextId": 5,
+    "requests": [
+      {
+        "id": 2,
+        "x": -12,
+        "y": 45,
+        "troopsSent": 4500,
+        "troopsNeeded": 12000,
+        "message": "Capital cropper \"priority\" — Ünïcödé",
+        "requesterId": "2102334455667788001",
+        "createdAt": 1730000000000,
+        "contributors": [
+          { "userId": "2102334455667788002", "troops": 3000 },
+          { "userId": "2102334455667788003", "troops": 1500 }
+        ]
+      },
+      {
+        "id": 4,
+        "x": 88,
+        "y": -3,
+        "troopsSent": 0,
+        "troopsNeeded": 5000,
+        "message": "",
+        "requesterId": "2102334455667788002",
+        "createdAt": 1730000060000,
+        "contributors": []
+      }
+    ],
+    "recentlyCompleted": [
+      { "id": 3, "x": 10, "y": 10, "completedBy": "2102334455667788002" }
+    ]
+  },
+  "1102334455667788990:c1": {
+    "nextId": 2,
+    "requests": [
+      {
+        "id": 1,
+        "x": 5,
+        "y": -20,
+        "troopsSent": 1000,
+        "troopsNeeded": 2500,
+        "message": "Border village",
+        "requesterId": "2102334455667788005",
+        "createdAt": 1730000120000,
+        "contributors": [{ "userId": "2102334455667788006", "troops": 1000 }]
+      }
+    ],
+    "recentlyCompleted": []
+  },
+  "1202334455667788990": {
+    "nextId": 1,
+    "requests": [],
+    "recentlyCompleted": []
+  }
+}

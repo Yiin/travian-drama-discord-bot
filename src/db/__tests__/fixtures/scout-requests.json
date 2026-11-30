@@ -1,0 +1,63 @@
+{
+  "1102334455667788990": {
+    "nextId": 3,
+    "requests": [
+      {
+        "id": 1,
+        "messageId": "1902334455667789001",
+        "channelId": "1102334455667789002",
+        "x": -77,
+        "y": 33,
+        "note": "Check wall & residence",
+        "requesterId": "2102334455667788001",
+        "scoutRoleId": "1102334455667789003",
+        "going": [
+          {
+            "userId": "2102334455667788002",
+            "displayName": "Bravo Ünïcödé",
+            "arrivalAt": 1730005000,
+            "rawTime": "14:20"
+          },
+          {
+            "userId": "2102334455667788003",
+            "displayName": "Charlie",
+            "rawTime": "soon"
+          }
+        ],
+        "status": "open",
+        "createdAt": 1730000000000
+      },
+      {
+        "id": 2,
+        "messageId": "1902334455667789002",
+        "channelId": "1102334455667789002",
+        "x": 12,
+        "y": 19,
+        "note": "",
+        "requesterId": "2102334455667788001",
+        "going": [],
+        "reportUrl": "https://ts31.x3.europe.travian.com/report?id=abc123",
+        "status": "done",
+        "createdAt": 1729900000000,
+        "doneAt": 1729903600000
+      }
+    ]
+  },
+  "1102334455667788990:c1": {
+    "nextId": 2,
+    "requests": [
+      {
+        "id": 1,
+        "messageId": "1902334455667789010",
+        "channelId": "1102334455667789025",
+        "x": 0,
+        "y": 1,
+        "note": "Artefact scout",
+        "requesterId": "2102334455667788005",
+        "going": [],
+        "status": "open",
+        "createdAt": 1730000400000
+      }
+    ]
+  }
+}
