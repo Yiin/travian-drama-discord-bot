@@ -2,13 +2,12 @@ import { AutocompleteInteraction, ChatInputCommandInteraction, MessageFlags } fr
 import { Command } from "../types";
 import { getScopeConfig } from "../config/guild-config";
 import { withRetry } from "../utils/retry";
-import { executeScoutAction, sendScoutMessage } from "../actions";
+import { executeScoutRequestAction, executeScoutResultAction } from "../actions/scout.action";
+import { runInScope } from "../actions/queue";
 import { errors, confirmationEdit, messageUrl, failEdit, failReply } from "../actions/messages";
 import { guildCommand, requireScope } from "./shared";
-import { getOpenScoutRequests, getScoutRequest, formatScoutId } from "../services/scout-requests";
+import { getOpenScoutRequests, formatScoutId } from "../services/scout-requests";
 import { getVillageAt } from "../services/map-data";
-import { completeScout } from "../services/button-handlers/scout";
-import { isValidReportLink, normalizeReportLink } from "../utils/report-link";
 import { buildActionContext } from "../actions/context";
 import { resolveScope, Scope } from "../config/scope";
 
@@ -50,47 +49,26 @@ export const scoutCommand: Command = {
     }
 
     if (interaction.options.getSubcommand() === "result") {
-      await handleResult(interaction, scope, config.serverKey);
+      await handleResult(interaction, scope);
       return;
     }
-
-    if (!config.scoutChannelId) {
-      await interaction.reply({ content: errors.channelMissing("scout"), flags: MessageFlags.Ephemeral });
-      return;
-    }
-
-    const coordsInput = interaction.options.getString("coords", true);
-    const note = interaction.options.getString("note", true);
 
     await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-
-    const result = await executeScoutAction(
-      buildActionContext(interaction, scope, config),
-      { coords: coordsInput, message: note, requesterId: interaction.user.id, scoutRoleId: config.scoutRoleId }
+    const context = buildActionContext(interaction, scope, config);
+    const result = await runInScope(scope, () =>
+      executeScoutRequestAction(context, {
+        coords: interaction.options.getString("coords", true),
+        note: interaction.options.getString("note", true),
+      })
     );
-
     if (!result.success) {
       await interaction.editReply(failEdit(result.error, interaction));
       return;
     }
-
-    const posted = await sendScoutMessage(interaction.client, scope, config.scoutChannelId, {
-      ...result,
-      message: note,
-      requesterId: interaction.user.id,
-      scoutRoleId: config.scoutRoleId,
-    });
-
-    if (!posted) {
-      await interaction.editReply({ content: errors.channelGone("scout") });
-      return;
-    }
-    const { request, actionId } = posted;
-
     await interaction.editReply(
-      confirmationEdit(`✅ Scout request #${formatScoutId(request.id)} posted for ${result.villageDisplay}.`, {
-        actionId,
-        panelUrl: request.messageId ? messageUrl(scope.guildId, config.scoutChannelId, request.messageId) : undefined,
+      confirmationEdit(result.confirmText, {
+        actionId: result.actionId,
+        panelUrl: result.messageId ? messageUrl(scope.guildId, result.channelId, result.messageId) : undefined,
         panelLabel: "Open card",
       })
     );
@@ -117,29 +95,12 @@ export const scoutCommand: Command = {
   },
 };
 
-async function handleResult(interaction: ChatInputCommandInteraction, scope: Scope, serverKey: string): Promise<void> {
+async function handleResult(interaction: ChatInputCommandInteraction, scope: Scope): Promise<void> {
   const id = parseInt(interaction.options.getString("target", true).replace(/^#?S/i, ""), 10);
-  const request = Number.isFinite(id) ? getScoutRequest(scope, id) : undefined;
-  if (!request) {
-    await interaction.reply({ content: errors.notFound("scout request"), flags: MessageFlags.Ephemeral });
-    return;
-  }
-  if (request.status === "done") {
-    await interaction.reply({ content: "⚠️ **This scout request is already done.**", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  const link = interaction.options.getString("link", true);
-  if (!isValidReportLink(link, serverKey)) {
-    await interaction.reply({
-      content: "⚠️ **That is not a Travian report link.** Open the report in game, copy the address bar, and paste it.",
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-  const done = await completeScout(interaction.client, scope, request, normalizeReportLink(link));
-  await interaction.editReply({
-    content: done ? `✅ Result saved for #${formatScoutId(request.id)}. The card now links to the report.` : errors.generic(),
-  });
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () =>
+    executeScoutResultAction(context, { scoutId: id, link: interaction.options.getString("link", true) })
+  );
+  await interaction.editReply({ content: result.success ? result.confirmText : result.error });
 }

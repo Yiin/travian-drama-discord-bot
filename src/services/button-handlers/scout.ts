@@ -9,24 +9,14 @@ import {
   ButtonStyle,
   MessageFlags,
   LabelBuilder,
-  Client,
-  time,
-  TimestampStyles,
 } from "discord.js";
 import { getScopeConfig } from "../../config/guild-config";
 import { resolveScope, Scope } from "../../config/scope";
-import { scheduleScoutNotification, cancelScoutNotifications } from "../scout-scheduler";
-import { parseTimeToTimestamp } from "../../utils/time";
-import {
-  getScoutRequestByMessageId,
-  findScoutByMessageId,
-  setScoutGoing,
-  markScoutDone,
-  ScoutRequest,
-} from "../scout-requests";
-import { updateScoutCard } from "../scout-message";
-import { isValidReportLink, normalizeReportLink } from "../../utils/report-link";
-import { errors } from "../../actions/messages";
+import { getScoutRequestByMessageId, ScoutRequest } from "../scout-requests";
+import { errors, success } from "../../actions/messages";
+import { buildActionContext } from "../../actions/context";
+import { runInScope } from "../../actions/queue";
+import { executeScoutGoingAction, executeScoutResultAction } from "../../actions/scout.action";
 import {
   SCOUT_GOING_BUTTON_ID,
   SCOUT_GOING_MODAL_ID,
@@ -36,6 +26,7 @@ import {
   SCOUT_REPORT_INPUT_ID,
 } from "./scout-ids";
 
+export { markScoutMessageAsDoneById } from "../../actions/scout.action";
 export {
   SCOUT_GOING_BUTTON_ID,
   SCOUT_GOING_MODAL_ID,
@@ -66,7 +57,7 @@ async function openScoutOrReply(
     return null;
   }
   if (request.status === "done") {
-    await interaction.reply({ content: "⚠️ **This scout request is already done.**", flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: errors.scoutDone(), flags: MessageFlags.Ephemeral });
     return null;
   }
   return { scope, request };
@@ -108,45 +99,16 @@ export async function handleScoutGoingModal(interaction: ModalSubmitInteraction)
   const ctx = await openScoutOrReply(interaction, messageId);
   if (!ctx) return;
 
-  const rawTime = interaction.fields.getTextInputValue(SCOUT_TIME_INPUT_ID).trim();
-  const config = getScopeConfig(ctx.scope);
-  const arrivalAt = parseTimeToTimestamp(rawTime, config.serverTimezone) ?? undefined;
-
-  const updated = setScoutGoing(ctx.scope, ctx.request.id, {
-    userId: interaction.user.id,
-    displayName: interaction.user.displayName,
-    arrivalAt,
-    rawTime,
-  });
-  if (!updated) {
-    await interaction.reply({ content: errors.notFound("scout request"), flags: MessageFlags.Ephemeral });
-    return;
-  }
-
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  await updateScoutCard(interaction.client, ctx.scope, updated);
-
-  if (arrivalAt !== undefined) {
-    scheduleScoutNotification(
-      interaction.client,
-      {
-        messageId,
-        channelId: updated.channelId,
-        guildId: ctx.scope.guildId,
-        requesterId: updated.requesterId,
-        goingUserId: interaction.user.id,
-        goingUserName: interaction.user.displayName,
-        coords: { x: updated.x, y: updated.y },
-        arrivalTimestamp: arrivalAt,
-      },
-      markScoutMessageAsDoneById
-    );
-  }
-
-  const when = arrivalAt !== undefined
-    ? `lands ${time(arrivalAt, TimestampStyles.RelativeTime)}`
-    : `at "${rawTime}" (could not read that as a time, so no reminder)`;
-  await interaction.editReply({ content: `✅ Marked you as going, ${when}.` });
+  const context = buildActionContext(interaction, ctx.scope, getScopeConfig(ctx.scope));
+  const result = await runInScope(ctx.scope, () =>
+    executeScoutGoingAction(context, {
+      scoutId: ctx.request.id,
+      time: interaction.fields.getTextInputValue(SCOUT_TIME_INPUT_ID),
+      displayName: interaction.user.displayName,
+    })
+  );
+  await interaction.editReply({ content: result.success ? result.confirmText : result.error });
 }
 
 // --- Report result ---
@@ -188,53 +150,20 @@ export async function handleScoutResultModal(interaction: ModalSubmitInteraction
   const ctx = await openScoutOrReply(interaction, messageId);
   if (!ctx) return;
 
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const link = interaction.fields.getTextInputValue(SCOUT_REPORT_INPUT_ID);
-  const config = getScopeConfig(ctx.scope);
-  if (!isValidReportLink(link, config.serverKey)) {
-    const retry = new ButtonBuilder()
-      .setCustomId(`${SCOUT_RESULT_BUTTON_ID}:${messageId}`)
-      .setLabel("Try again")
-      .setStyle(ButtonStyle.Primary);
-    await interaction.reply({
-      content: "⚠️ **That is not a Travian report link.** Open the report in game, copy the address bar, and paste it.",
-      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(retry)],
-      flags: MessageFlags.Ephemeral,
-    });
+  const context = buildActionContext(interaction, ctx.scope, getScopeConfig(ctx.scope));
+  const result = await runInScope(ctx.scope, () => executeScoutResultAction(context, { scoutId: ctx.request.id, link }));
+  if (result.success) {
+    await interaction.editReply({ content: success.scoutResultSaved() });
     return;
   }
-
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const done = await completeScout(interaction.client, ctx.scope, ctx.request, normalizeReportLink(link));
+  const retry = new ButtonBuilder()
+    .setCustomId(`${SCOUT_RESULT_BUTTON_ID}:${messageId}`)
+    .setLabel("Try again")
+    .setStyle(ButtonStyle.Primary);
   await interaction.editReply({
-    content: done ? "✅ Result saved. The card now links to the report." : errors.generic(),
+    content: result.error,
+    components: result.error === errors.notReportLink() ? [new ActionRowBuilder<ButtonBuilder>().addComponents(retry)] : [],
   });
-}
-
-/** Mark a scout done (optionally with the report link), re-render, cancel reminders. */
-export async function completeScout(
-  client: Client,
-  scope: Scope,
-  request: ScoutRequest,
-  reportUrl?: string
-): Promise<boolean> {
-  const done = markScoutDone(scope, request.id, reportUrl);
-  if (!done) return false;
-  if (done.messageId) cancelScoutNotifications(done.messageId);
-  await updateScoutCard(client, scope, done);
-  return true;
-}
-
-/**
- * Scheduler callback: the scouts landed, mark the request done.
- * Looks the request up in the store by message id.
- */
-export async function markScoutMessageAsDoneById(
-  messageId: string,
-  _channelId: string,
-  client?: Client
-): Promise<void> {
-  if (!client) return;
-  const found = findScoutByMessageId(messageId);
-  if (!found || found.request.status === "done") return;
-  await completeScout(client, found.scope, found.request);
 }

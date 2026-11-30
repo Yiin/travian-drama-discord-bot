@@ -142,24 +142,22 @@ export type UndoActionResult = UndoActionSuccess | ActionError;
 
 // --- Scout Action Types ---
 
-export interface ScoutActionInput {
+export interface ScoutRequestActionInput {
   coords: string; // Coordinates string (will be parsed)
-  message: string;
-  requesterId: string; // User ID of who requested the scout
-  scoutRoleId?: string; // Optional role to ping
+  /** What to look for. */
+  note: string;
 }
 
-export interface ScoutActionSuccess {
-  success: true;
-  villageName: string;
-  playerName: string;
-  population: number;
-  rallyLink?: string; // undefined for unknown/new villages
+export interface ScoutRequestActionSuccess extends ActionSuccess {
+  confirmText: string;
+  scoutId: number;
   villageDisplay: string;
-  coords: { x: number; y: number };
+  /** Channel and message of the posted card. */
+  channelId: string;
+  messageId?: string;
 }
 
-export type ScoutActionResult = ScoutActionSuccess | ActionError;
+export type ScoutRequestActionResult = ScoutRequestActionSuccess | ActionError;
 
 // --- Push Request Action Types ---
 

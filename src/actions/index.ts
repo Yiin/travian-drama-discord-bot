@@ -15,7 +15,7 @@ export { executeStackAction } from "./stack.action";
 export { executeDeleteDefAction } from "./deletedef.action";
 export { executeUpdateDefAction } from "./updatedef.action";
 export { executeUndoAction } from "./undo.action";
-export { executeScoutAction, sendScoutMessage } from "./scout.action";
+export { executeScoutRequestAction, executeScoutGoingAction, executeScoutResultAction } from "./scout.action";
 export { executeMoveAction } from "./move.action";
 
 // Push action handlers

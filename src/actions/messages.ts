@@ -115,6 +115,11 @@ export const errors = {
       ? `⚠️ **${capitalize(what)} not found.**`
       : `⚠️ **${capitalize(what)} #${id} not found.** It may have been completed or removed.`,
 
+  scoutDone: () => "⚠️ **This scout request is already done.**",
+
+  notReportLink: () =>
+    "⚠️ **That is not a Travian report link.** Open the report in game, copy the address bar, and paste it.",
+
   defCallClosed: () => "⚠️ **This defense call is closed.** Undo the close first if it was a mistake.",
 
   noTroopsReported: (accountName: string) =>
@@ -172,6 +177,9 @@ export const success = {
   /** `✅ What changed. New state.` */
   text: (whatChanged: string, newState?: string) =>
     newState ? `✅ ${whatChanged} ${newState}` : `✅ ${whatChanged}`,
+
+  /** The result modal names no id: the actor just clicked the card. */
+  scoutResultSaved: () => "✅ Result saved. The card now links to the report.",
 };
 
 // --- Confirmation payload with Undo and jump link ---
