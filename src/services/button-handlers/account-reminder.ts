@@ -7,14 +7,12 @@ import {
   LabelBuilder,
   MessageFlags,
 } from "discord.js";
-import { ACCOUNT_LINK_BUTTON_PREFIX, cmd } from "../../actions/messages";
-import {
-  getAccountForUser,
-  isNotPlaying,
-  markNotPlaying,
-  setAccount,
-} from "../player-accounts";
-import { errors } from "../../actions/messages";
+import { ACCOUNT_LINK_BUTTON_PREFIX, errors, success } from "../../actions/messages";
+import { getAccountForUser } from "../player-accounts";
+import { getGuildConfig } from "../../config/guild-config";
+import { buildActionContext } from "../../actions/context";
+import { runInScope } from "../../actions/queue";
+import { executeAccountLinkAction, executeAccountNotPlayingAction } from "../../actions/account.action";
 
 export const ACCOUNT_REMINDER_ADD_BUTTON_ID = "account_reminder_add_button";
 export const ACCOUNT_REMINDER_SKIP_BUTTON_ID = "account_reminder_skip_button";
@@ -77,15 +75,9 @@ export async function handleAccountReminderModal(
     return;
   }
 
-  const inGameName = interaction.fields
-    .getTextInputValue(ACCOUNT_REMINDER_NAME_INPUT_ID)
-    .trim();
-
+  const inGameName = interaction.fields.getTextInputValue(ACCOUNT_REMINDER_NAME_INPUT_ID).trim();
   if (!inGameName) {
-    await interaction.reply({
-      content: "⚠️ **Enter your in-game player name.**",
-      flags: MessageFlags.Ephemeral,
-    });
+    await interaction.reply({ content: errors.enterPlayerName(), flags: MessageFlags.Ephemeral });
     return;
   }
 
@@ -93,18 +85,13 @@ export async function handleAccountReminderModal(
     ? interaction.customId.slice(interaction.customId.indexOf(":") + 1)
     : "";
 
-  const previous = getAccountForUser(guildId, interaction.user.id);
-  setAccount(guildId, interaction.user.id, inGameName);
-
-  const message =
-    previous && previous !== inGameName
-      ? `✅ Updated account: **${previous}** → **${inGameName}**.`
-      : previous === inGameName
-        ? `✅ You are already linked to **${inGameName}**.`
-        : `✅ You are linked to in-game account **${inGameName}**.`;
-  const next = retry ? ` Now retry ${cmd(retry)}.` : " Now retry what you were doing.";
-
-  await interaction.reply({ content: message + next, flags: MessageFlags.Ephemeral });
+  const scope = { guildId };
+  const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
+  const result = await runInScope(scope, () => executeAccountLinkAction(context, { name: inGameName }));
+  await interaction.reply({
+    content: result.success ? success.accountLinkedViaButton(result.previousName, result.name, retry) : result.error,
+    flags: MessageFlags.Ephemeral,
+  });
 }
 
 export async function handleAccountReminderSkipButton(
@@ -119,20 +106,8 @@ export async function handleAccountReminderSkipButton(
     return;
   }
 
-  if (isNotPlaying(guildId, interaction.user.id)) {
-    await interaction.reply({
-      content:
-        `You are already marked as not playing. If you are playing, press **Add** or use ${cmd("account link")}.`,
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  markNotPlaying(guildId, interaction.user.id);
-
-  await interaction.reply({
-    content:
-      `✅ Marked as not playing. If you change your mind, press **Add** or use ${cmd("account link")}.`,
-    flags: MessageFlags.Ephemeral,
-  });
+  const scope = { guildId };
+  const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
+  const result = await runInScope(scope, () => executeAccountNotPlayingAction(context));
+  await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
 }

@@ -42,7 +42,8 @@ import { executePermissionChangeAction } from "../actions/permissions.action";
 import { v2 } from "./panel";
 import { updateGlobalMessage } from "./defense-message";
 import { refreshHubChannel } from "./def-calls-message";
-import { postAccountReminder } from "./account-reminder-message";
+import { executeAccountReminderPostAction } from "../actions/account.action";
+import { runInScope } from "../actions/queue";
 import { getUnreachableSince } from "./map-status";
 
 /**
@@ -663,8 +664,10 @@ export async function handleSetupReminderButton(interaction: ButtonInteraction):
     await interaction.editReply({ content: "⚠️ **No text channel to post in.** Pick a stack requests channel first." });
     return;
   }
-  await postAccountReminder(interaction.client, guildId, channel);
-  await interaction.editReply({ content: `✅ Account-link reminder posted in <#${channel.id}>.` });
+  const scope = mainScope(guildId);
+  const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
+  const result = await runInScope(scope, () => executeAccountReminderPostAction(context, { channelId: channel.id }));
+  await interaction.editReply({ content: result.success ? result.confirmText : result.error });
 }
 
 export async function handleSetupFinishButton(interaction: ButtonInteraction): Promise<void> {

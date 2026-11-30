@@ -1,25 +1,22 @@
 import {
   ChatInputCommandInteraction,
   AutocompleteInteraction,
-  TextChannel,
   MessageFlags,
 } from "discord.js";
 import { Command } from "../types";
-import {
-  setAccount,
-  deleteAccount,
-  getAccountForUser,
-  renameAccount,
-  getAllPlayers,
-} from "../services/player-accounts";
-import { renameAccountInPushRequests } from "../services/push-requests";
-import { renameAccountInPushStats } from "../services/push-stats";
-import { postAccountReminder } from "../services/account-reminder-message";
-import { requireAdmin } from "../utils/permissions";
-import { ARROW } from "../utils/format";
+import { getAllPlayers } from "../services/player-accounts";
 import { filterChoices } from "../utils/choices";
 import { guildCommand, requireGuild } from "./shared";
-import { guildScopes } from "../config/scope";
+import { getGuildConfig } from "../config/guild-config";
+import { buildActionContext } from "../actions/context";
+import { runInScope } from "../actions/queue";
+import { success } from "../actions/messages";
+import {
+  executeAccountLinkAction,
+  executeAccountRenameAction,
+  executeAccountReminderPostAction,
+  executeAccountUnlinkAction,
+} from "../actions/account.action";
 
 export const accountCommand: Command = {
   topic: "you",
@@ -74,115 +71,45 @@ export const accountCommand: Command = {
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     const guildId = await requireGuild(interaction);
     if (!guildId) return;
+    const scope = { guildId };
+    const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
 
     switch (interaction.options.getSubcommand()) {
-      case "link":
-        await handleLink(interaction, guildId);
+      case "link": {
+        const result = await runInScope(scope, () =>
+          executeAccountLinkAction(context, {
+            name: interaction.options.getString("name", true),
+            userId: interaction.options.getUser("user")?.id,
+          })
+        );
+        await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
         return;
-      case "unlink":
-        await handleUnlink(interaction, guildId);
+      }
+      case "unlink": {
+        const result = await runInScope(scope, () =>
+          executeAccountUnlinkAction(context, { userId: interaction.options.getUser("user")?.id })
+        );
+        await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
         return;
-      case "rename":
-        if (!(await requireAdmin(interaction))) return;
-        await handleRename(interaction, guildId);
+      }
+      case "rename": {
+        const result = await runInScope(scope, () =>
+          executeAccountRenameAction(context, {
+            oldName: interaction.options.getString("old", true),
+            newName: interaction.options.getString("new", true),
+          })
+        );
+        await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
         return;
-      case "reminder":
-        if (!(await requireAdmin(interaction))) return;
-        await handlePostReminder(interaction, guildId);
+      }
+      case "reminder": {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const result = await runInScope(scope, () =>
+          executeAccountReminderPostAction(context, { channelId: interaction.channelId })
+        );
+        await interaction.editReply({ content: result.success ? success.accountReminderPostedHere() : result.error });
         return;
+      }
     }
   },
 };
-
-async function handleLink(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const inGameName = interaction.options.getString("name", true).trim();
-  const targetUser = interaction.options.getUser("user");
-  const userId = targetUser?.id ?? interaction.user.id;
-  const isSelf = userId === interaction.user.id;
-
-  if (!inGameName) {
-    await interaction.reply({ content: "⚠️ **Enter a valid in-game name.**", flags: MessageFlags.Ephemeral });
-    return;
-  }
-
-  const previousName = getAccountForUser(guildId, userId);
-  setAccount(guildId, userId, inGameName);
-
-  const who = isSelf ? "You are" : `<@${userId}> is`;
-  let content: string;
-  if (previousName === inGameName) {
-    content = `✅ ${who} already linked to **${inGameName}**.`;
-  } else if (previousName) {
-    content = `✅ ${who} now linked to **${inGameName}** (was **${previousName}**).`;
-  } else {
-    content = `✅ ${who} now linked to **${inGameName}**.`;
-  }
-  await interaction.reply({ content, flags: MessageFlags.Ephemeral });
-}
-
-async function handleUnlink(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const targetUser = interaction.options.getUser("user");
-  const userId = targetUser?.id ?? interaction.user.id;
-  const isSelf = userId === interaction.user.id;
-  const previousName = getAccountForUser(guildId, userId);
-
-  if (!previousName) {
-    await interaction.reply({
-      content: isSelf ? "⚠️ **You have no linked in-game account.**" : `⚠️ **<@${userId}> has no linked in-game account.**`,
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  deleteAccount(guildId, userId);
-  await interaction.reply({
-    content: isSelf ? `✅ Unlinked **${previousName}**.` : `✅ Unlinked **${previousName}** from <@${userId}>.`,
-    flags: MessageFlags.Ephemeral,
-  });
-}
-
-async function handleRename(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const oldName = interaction.options.getString("old", true).trim();
-  const newName = interaction.options.getString("new", true).trim();
-
-  if (!oldName || !newName) {
-    await interaction.reply({ content: "⚠️ **Enter both names.**", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  if (oldName === newName) {
-    await interaction.reply({ content: "⚠️ **Old and new names are the same.**", flags: MessageFlags.Ephemeral });
-    return;
-  }
-
-  const accountRenamed = renameAccount(guildId, oldName, newName);
-  // Accounts are guild-wide, so the rename reaches every confed's pushes and stats.
-  let pushUpdates = 0;
-  let statsUpdates = 0;
-  for (const scope of guildScopes(guildId)) {
-    pushUpdates += renameAccountInPushRequests(scope, oldName, newName);
-    statsUpdates += renameAccountInPushStats(scope, oldName, newName);
-  }
-
-  if (!accountRenamed && pushUpdates === 0 && statsUpdates === 0) {
-    await interaction.reply({ content: `⚠️ **Account ${oldName} not found.**`, flags: MessageFlags.Ephemeral });
-    return;
-  }
-
-  const parts = [`✅ Renamed **${oldName}** ${ARROW} **${newName}**.`];
-  if (accountRenamed) parts.push("• Player link updated");
-  if (pushUpdates > 0) parts.push(`• ${pushUpdates} push request reference(s) updated`);
-  if (statsUpdates > 0) parts.push(`• ${statsUpdates} push stats record(s) updated`);
-
-  await interaction.reply({ content: parts.join("\n"), flags: MessageFlags.Ephemeral });
-}
-
-async function handlePostReminder(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const channel = interaction.channel;
-  if (!channel || !(channel instanceof TextChannel)) {
-    await interaction.reply({ content: "⚠️ **Run this in a text channel.**", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  await postAccountReminder(interaction.client, guildId, channel);
-  await interaction.editReply({ content: "✅ Reminder posted." });
-}

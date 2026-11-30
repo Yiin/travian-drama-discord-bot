@@ -1,6 +1,10 @@
-import { ChatInputCommandInteraction, AutocompleteInteraction, MessageFlags } from "discord.js";
+import { AutocompleteInteraction, ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import { Command } from "../types";
-import { addSitter, removeSitter, getAllPlayers } from "../services/player-accounts";
+import { getAllPlayers } from "../services/player-accounts";
+import { getGuildConfig } from "../config/guild-config";
+import { buildActionContext } from "../actions/context";
+import { runInScope } from "../actions/queue";
+import { executeSitterAddAction, executeSitterRemoveAction } from "../actions/account.action";
 import { guildCommand, requireGuild } from "./shared";
 import { filterChoices } from "../utils/choices";
 
@@ -60,13 +64,15 @@ export const sitterCommand: Command = {
     const guildId = await requireGuild(interaction);
     if (!guildId) return;
 
-    const subcommand = interaction.options.getSubcommand();
-
-    if (subcommand === "set") {
-      await handleAddSitter(interaction, guildId);
-    } else if (subcommand === "del") {
-      await handleRemoveSitter(interaction, guildId);
-    }
+    const scope = { guildId };
+    const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
+    const names = parseNames(interaction.options.getString("names", true));
+    const result = await runInScope(scope, () =>
+      interaction.options.getSubcommand() === "set"
+        ? executeSitterAddAction(context, { names })
+        : executeSitterRemoveAction(context, { names })
+    );
+    await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
   },
 };
 
@@ -75,78 +81,4 @@ function parseNames(input: string): string[] {
     .split(",")
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
-}
-
-async function handleAddSitter(
-  interaction: ChatInputCommandInteraction,
-  guildId: string
-): Promise<void> {
-  const namesInput = interaction.options.getString("names", true);
-  const userId = interaction.user.id;
-  const names = parseNames(namesInput);
-
-  if (names.length === 0) {
-    await interaction.reply({
-      content: "⚠️ **Enter at least one player name.**",
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  const added = addSitter(guildId, userId, names);
-
-  if (added.length === 0) {
-    await interaction.reply({
-      content: `You are already a sitter for: **${names.join("**, **")}**`,
-      flags: MessageFlags.Ephemeral,
-    });
-  } else if (added.length === names.length) {
-    await interaction.reply({
-      content: `You are now a sitter for: **${added.join("**, **")}**`,
-      flags: MessageFlags.Ephemeral,
-    });
-  } else {
-    const alreadySitting = names.filter((n) => !added.includes(n));
-    await interaction.reply({
-      content: `Added as sitter for: **${added.join("**, **")}**\nAlready sitting: **${alreadySitting.join("**, **")}**`,
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-}
-
-async function handleRemoveSitter(
-  interaction: ChatInputCommandInteraction,
-  guildId: string
-): Promise<void> {
-  const namesInput = interaction.options.getString("names", true);
-  const userId = interaction.user.id;
-  const names = parseNames(namesInput);
-
-  if (names.length === 0) {
-    await interaction.reply({
-      content: "⚠️ **Enter at least one player name.**",
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  const removed = removeSitter(guildId, userId, names);
-
-  if (removed.length === 0) {
-    await interaction.reply({
-      content: `You are not a sitter for any of: **${names.join("**, **")}**`,
-      flags: MessageFlags.Ephemeral,
-    });
-  } else if (removed.length === names.length) {
-    await interaction.reply({
-      content: `Removed as sitter for: **${removed.join("**, **")}**`,
-      flags: MessageFlags.Ephemeral,
-    });
-  } else {
-    const notSitting = names.filter((n) => !removed.includes(n));
-    await interaction.reply({
-      content: `Removed as sitter for: **${removed.join("**, **")}**\nWasn't sitting: **${notSitting.join("**, **")}**`,
-      flags: MessageFlags.Ephemeral,
-    });
-  }
 }

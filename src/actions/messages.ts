@@ -115,6 +115,24 @@ export const errors = {
       ? `⚠️ **${capitalize(what)} not found.**`
       : `⚠️ **${capitalize(what)} #${id} not found.** It may have been completed or removed.`,
 
+  invalidAccountName: () => "⚠️ **Enter a valid in-game name.**",
+
+  /** The link modal asks for "your" name. */
+  enterPlayerName: () => "⚠️ **Enter your in-game player name.**",
+
+  noLinkedAccount: (userId: string, isSelf: boolean) =>
+    isSelf ? "⚠️ **You have no linked in-game account.**" : `⚠️ **<@${userId}> has no linked in-game account.**`,
+
+  enterBothNames: () => "⚠️ **Enter both names.**",
+
+  sameNames: () => "⚠️ **Old and new names are the same.**",
+
+  accountNotFound: (name: string) => `⚠️ **Account ${name} not found.**`,
+
+  notTextChannel: () => "⚠️ **Run this in a text channel.**",
+
+  enterPlayerNames: () => "⚠️ **Enter at least one player name.**",
+
   scoutDone: () => "⚠️ **This scout request is already done.**",
 
   notReportLink: () =>
@@ -180,6 +198,20 @@ export const success = {
 
   /** The result modal names no id: the actor just clicked the card. */
   scoutResultSaved: () => "✅ Result saved. The card now links to the report.",
+
+  /** The link modal: says what changed for "you", then where to go next. */
+  accountLinkedViaButton: (previous: string | null, name: string, retry: string) => {
+    const message =
+      previous && previous !== name
+        ? `✅ Updated account: **${previous}** → **${name}**.`
+        : previous === name
+          ? `✅ You are already linked to **${name}**.`
+          : `✅ You are linked to in-game account **${name}**.`;
+    return message + (retry ? ` Now retry ${cmd(retry)}.` : " Now retry what you were doing.");
+  },
+
+  /** `/account reminder` posts in the channel it ran in, so it names no channel. */
+  accountReminderPostedHere: () => "✅ Reminder posted.",
 };
 
 // --- Confirmation payload with Undo and jump link ---
