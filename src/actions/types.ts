@@ -18,6 +18,14 @@ export interface ActionContext {
   roleIds: string[];
   /** Administrator permission or a bot owner: passes every permission check. */
   isAdministrator: boolean;
+  /** Discord permission bits of the acting member (`PermissionFlagsBits`), `0n` when unknown. */
+  memberPermissions: bigint;
+  /**
+   * Where the call came from. Discord applies a slash command's default member
+   * permission (and the server's overrides) before the bot sees it, so
+   * `checkCommandDefault()` only runs for `web`.
+   */
+  surface: "discord" | "web";
 }
 
 /**
@@ -44,6 +52,12 @@ export interface ActionError {
   success: false;
   error: string;
 }
+
+/**
+ * Result of an action that records no undo entry (config, accounts, panels).
+ * `confirmText` is the ephemeral reply for the actor.
+ */
+export type PlainActionResult<T extends object = object> = ({ success: true; confirmText: string } & T) | ActionError;
 
 // --- Sent Action Types ---
 

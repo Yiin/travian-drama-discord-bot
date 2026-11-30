@@ -13,7 +13,9 @@ import {
   executeMoveAction,
 } from "../actions";
 import { withRetry } from "../utils/retry";
-import { getStackPanelUrl, updateGlobalMessage } from "../services/defense-message";
+import { getStackPanelUrl } from "../services/defense-message";
+import { executeStackPanelRefreshAction } from "../actions/stack-panel.action";
+import { runInScope } from "../actions/queue";
 import { getAllRequests } from "../services/defense-requests";
 import { getVillageAt } from "../services/map-data";
 import { buildStackEditor } from "../services/button-handlers/stack-edit";
@@ -182,10 +184,12 @@ export const stackCommand: Command = {
       }
       case "list": {
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        await updateGlobalMessage(interaction.client, validation.scope);
-        await interaction.editReply(
-          confirmationEdit("✅ Queue panel re-posted.", { panelUrl: panelUrl() })
-        );
+        const result = await runInScope(context.scope, () => executeStackPanelRefreshAction(context));
+        if (!result.success) {
+          await interaction.editReply(failEdit(result.error, interaction));
+          return;
+        }
+        await interaction.editReply(confirmationEdit(result.confirmText, { panelUrl: panelUrl() }));
         return;
       }
     }

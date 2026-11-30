@@ -3,6 +3,7 @@ import { recordAction } from "../services/action-history";
 import { parseAndValidateCoords } from "./validation";
 import { formatTroops } from "../utils/format";
 import { errors } from "./messages";
+import { checkConfigAdmin } from "./permissions";
 import { ActionContext, ActionError, ActionSuccess } from "./types";
 
 export interface StatsAdjustActionInput {
@@ -22,13 +23,16 @@ export interface StatsAdjustActionSuccess extends ActionSuccess {
 export type StatsAdjustActionResult = StatsAdjustActionSuccess | ActionError;
 
 /**
- * Manual stats adjustment (`/stats add`). Recorded so an undo can reverse it.
+ * Manual stats adjustment (`/stats add`). Config admins only. Recorded so an
+ * undo can reverse it.
  */
 export async function executeStatsAdjustAction(
   context: ActionContext,
   input: StatsAdjustActionInput
 ): Promise<StatsAdjustActionResult> {
-  const { guildId, scope, userId } = context;
+  const { scope, userId } = context;
+  const denied = checkConfigAdmin(context);
+  if (denied) return { success: false, error: denied };
   const coordsResult = parseAndValidateCoords(input.coords);
   if (!coordsResult.success) {
     return { success: false, error: coordsResult.error };

@@ -1,4 +1,6 @@
+import { PermissionFlagsBits } from "discord.js";
 import { GuildConfig, Permission } from "../config/guild-config";
+import { isBotOwner } from "../config/owners";
 import { errors } from "./messages";
 import { ActionContext } from "./types";
 
@@ -41,6 +43,42 @@ export function checkPermission(actor: Actor, permission: Permission, requesterI
 export function checkUndoPermission(actor: Actor, actionUserId: string): string | null {
   if (actionUserId === actor.userId || hasPermission(actor, "manage")) return null;
   return errors.undoNotYours(permissionRoles(actor.config, "manage"));
+}
+
+/**
+ * Error text unless the actor may change server config, or `null` when allowed.
+ * Same rule as `isAdmin()`: Administrator, Manage Channels, or a bot owner.
+ */
+export function checkConfigAdmin(actor: Pick<ActionContext, "userId" | "memberPermissions">): string | null {
+  if (isBotOwner(actor.userId)) return null;
+  const configBits = PermissionFlagsBits.Administrator | PermissionFlagsBits.ManageChannels;
+  return (actor.memberPermissions & configBits) !== 0n ? null : errors.adminOnly();
+}
+
+/**
+ * Default member permission of the admin slash commands. The command builders
+ * read it from here, so the web check and Discord stay the same.
+ */
+export const COMMAND_DEFAULT_PERMISSIONS = {
+  setup: PermissionFlagsBits.ManageGuild,
+  reminder: PermissionFlagsBits.ManageGuild,
+} as const;
+
+/**
+ * Error text unless the actor holds the command's default member permission,
+ * or `null` when allowed. Discord already applied it (with any server
+ * override) to a Discord call, and the setup panel never used it, so only web
+ * calls are checked. Administrator implies every permission, as on Discord.
+ */
+export function checkCommandDefault(
+  actor: Pick<ActionContext, "userId" | "memberPermissions" | "surface">,
+  commandName: keyof typeof COMMAND_DEFAULT_PERMISSIONS
+): string | null {
+  if (actor.surface !== "web" || isBotOwner(actor.userId)) return null;
+  const bits = actor.memberPermissions;
+  if ((bits & PermissionFlagsBits.Administrator) !== 0n) return null;
+  const needed = COMMAND_DEFAULT_PERMISSIONS[commandName];
+  return (bits & needed) === needed ? null : errors.adminOnly();
 }
 
 /** `everyone` / `admins only` / `@A, @B`, for `/permissions show` and `/setup show`. */

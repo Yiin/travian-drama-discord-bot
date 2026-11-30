@@ -16,12 +16,13 @@ import {
 } from "../actions";
 import { executePushEditContributionAction } from "../actions/push-edit-contribution.action";
 import { executePushTransferAction } from "../actions/push-transfer.action";
-import { getPushLeaderboard, getPlayerPushStats, editGlobalStats, transferGlobalStats } from "../services/push-stats";
+import { getPushLeaderboard, getPlayerPushStats } from "../services/push-stats";
+import { executePushStatsEditAction, executePushStatsTransferAction } from "../actions/push-stats.action";
+import { runInScope } from "../actions/queue";
 import { getPushRequestByChannelId } from "../services/push-requests";
 import { getVillageAt, formatVillageDisplay } from "../services/map-data";
 import { getScopeConfig } from "../config/guild-config";
 import { withRetry } from "../utils/retry";
-import { requireAdmin } from "../utils/permissions";
 import { guildCommand } from "./shared";
 import { formatResources } from "../utils/format";
 import { errors, failReply, failEdit } from "../actions/messages";
@@ -180,10 +181,8 @@ export const pushCommand: Command = {
       } else if (subcommand === "player") {
         await handleStatsPlayer(interaction);
       } else if (subcommand === "edit") {
-        if (!(await requireAdmin(interaction))) return;
         await handleStatsEdit(interaction);
       } else if (subcommand === "transfer") {
-        if (!(await requireAdmin(interaction))) return;
         await handleStatsTransfer(interaction);
       }
       return;
@@ -672,17 +671,15 @@ async function handleStatsEdit(interaction: ChatInputCommandInteraction): Promis
 
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
-  const result = editGlobalStats(scope, playerName, newAmount);
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () => executePushStatsEditAction(context, { playerName, amount: newAmount }));
 
   if (!result.success) {
-    await interaction.editReply(failEdit(result.error!, interaction));
+    await interaction.editReply(failEdit(result.error, interaction));
     return;
   }
 
-  const oldAmount = result.previousAmount!;
-  await interaction.editReply({
-    content: `✅ Changed **${playerName}** global stats: **${formatResources(oldAmount)}** → **${formatResources(newAmount)}**.`,
-  });
+  await interaction.editReply({ content: result.confirmText });
 }
 
 async function handleStatsTransfer(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -697,15 +694,14 @@ async function handleStatsTransfer(interaction: ChatInputCommandInteraction): Pr
 
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
-  const result = transferGlobalStats(scope, fromAccount, toAccount);
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () => executePushStatsTransferAction(context, { from: fromAccount, to: toAccount }));
 
   if (!result.success) {
-    await interaction.editReply(failEdit(result.error!, interaction));
+    await interaction.editReply(failEdit(result.error, interaction));
     return;
   }
 
-  await interaction.editReply({
-    content: `✅ Transferred **${fromAccount}** stats to **${toAccount}** (**${formatResources(result.transferredAmount!)}**).`,
-  });
+  await interaction.editReply({ content: result.confirmText });
 }
 

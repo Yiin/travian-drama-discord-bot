@@ -18,7 +18,6 @@ import {
   getUserStats,
   getVillageStats,
   getAllVillageStats,
-  resetStats,
   getLastResetTime,
 } from "../services/stats";
 import { getVillageAt, getPlayerByExactName, searchPlayersByName, villageLink } from "../services/map-data";
@@ -28,6 +27,8 @@ import { parseCoords } from "../utils/parse-coords";
 import { formatNumber } from "../utils/format";
 import { errors, cmd, failReply, confirmation, asConfirm } from "../actions/messages";
 import { executeStatsAdjustAction } from "../actions/stats-adjust.action";
+import { executeStatsResetAction } from "../actions/stats-reset.action";
+import { runInScope } from "../actions/queue";
 import { buildActionContext } from "../actions/context";
 
 export const statsCommand: Command = {
@@ -118,7 +119,6 @@ export const statsCommand: Command = {
         await handlePlayers(interaction, scope);
         break;
       case "add":
-        if (!(await requireAdmin(interaction))) return;
         await handleAdd(interaction, scope);
         break;
       case "reset":
@@ -433,9 +433,10 @@ async function handleReset(
     });
 
     if (buttonInteraction.customId === STATS_RESET_CONFIRM_ID) {
-      resetStats(scope);
+      const context = buildActionContext(buttonInteraction, scope, getScopeConfig(scope));
+      const result = await runInScope(scope, () => executeStatsResetAction(context));
       await buttonInteraction.update({
-        content: "All stats have been reset.",
+        content: result.success ? result.confirmText : result.error,
         components: [],
       });
     } else {
@@ -493,13 +494,13 @@ async function handlePlayers(interaction: ChatInputCommandInteraction, scope: Sc
 
 async function handleAdd(interaction: ChatInputCommandInteraction, scope: Scope): Promise<void> {
   const target = interaction.options.getUser("for") ?? interaction.user;
-  const result = await executeStatsAdjustAction(
-    buildActionContext(interaction, scope, getScopeConfig(scope)),
-    {
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () =>
+    executeStatsAdjustAction(context, {
       coords: interaction.options.getString("coords", true),
       troops: interaction.options.getInteger("troops", true),
       forUserId: target.id,
-    }
+    })
   );
   if (!result.success) {
     await interaction.reply(failReply(result.error, interaction));

@@ -15,6 +15,8 @@ export function buildActionContext(interaction: BaseInteraction, scope: Scope, c
     userId: interaction.user.id,
     roleIds: memberRoleIds(interaction.member, guildId),
     isAdministrator: isAdministratorOrOwner(interaction),
+    memberPermissions: interaction.memberPermissions?.bitfield ?? 0n,
+    surface: "discord",
   };
 }
 
