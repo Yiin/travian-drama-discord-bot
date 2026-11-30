@@ -760,9 +760,22 @@ describe("request reads", () => {
     await stackBy("requester", "1|1")();
     await stackBy("manager", "2|2")();
     await pushBy("requester")();
+    await defCallBy("manager")();
+    await scoutBy("requester")();
     const { json } = await call("requester", "GET", `${S}/overview`);
-    expect(json.counts).toEqual({ stack: 2, defCalls: 0, pushes: 1, scouts: 0 });
-    expect(json.mine).toEqual({ stack: [1], defCalls: [], pushes: [1], scouts: [] });
-    expect(json.activity).toHaveLength(3);
+    expect(json.counts).toEqual({ stack: 2, defCalls: 1, pushes: 1, scouts: 1 });
+    expect(json.mine).toEqual({ stack: [1], defCalls: [], pushes: [1], scouts: [1] });
+    expect(json.activity).toHaveLength(5);
+    // The lists the Server home renders (a missing list crashed the page: "defCalls is not iterable").
+    expect(json.stack.map((r: { id: number; x: number; y: number }) => [r.id, r.x, r.y])).toEqual([
+      [1, 1, 1],
+      [2, 2, 2],
+    ]);
+    expect(json.stack[0]).toMatchObject({ needed: 1000, sent: 0, requesterId: MEMBERS.requester.userId });
+    expect(json.defCalls).toEqual([expect.objectContaining({ id: 1, x: 30, y: 40, needed: null, sent: 0 })]);
+    expect(json.pushes).toEqual([expect.objectContaining({ id: 1, needed: 100000, sent: 0 })]);
+    expect(json.scouts).toEqual([expect.objectContaining({ id: 1, note: "fake?", going: 0 })]);
+    expect(json.myAccount).toEqual({ name: `${MEMBERS.requester.username}Acc`, sitterIds: [] });
+    expect(json.mentions).toEqual({ users: expect.any(Object), roles: {}, channels: {} });
   });
 });

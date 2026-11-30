@@ -56,7 +56,7 @@ export const scoped = new Hono<ScopedEnv>()
       validateDefenseConfig(ctx.scope)
     );
   })
-  .delete("/stack/:id", (c) => {
+  .delete("/stack/:id", async (c) => {
     const id = idParam(c);
     if (id === null) return notFound(c);
     const ctx = c.var.ctx;

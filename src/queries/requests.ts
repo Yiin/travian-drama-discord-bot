@@ -3,7 +3,8 @@ import type { ActionContext } from "../actions/types";
 import { getActionDescription, getRecentActions, type Action } from "../services/action-history";
 import { getAllRequests as getDefCalls, type DefCallRequest } from "../services/def-calls";
 import { getGuildDefenseData } from "../services/defense-requests";
-import { getVillageAt } from "../services/map-data";
+import { getMapLink, getVillageAt } from "../services/map-data";
+import { getAccountForUser, getGuildPlayerData } from "../services/player-accounts";
 import { getAllPushRequests, type PushRequest } from "../services/push-requests";
 import { formatScoutId, getAllScoutRequests, type ScoutRequest } from "../services/scout-requests";
 
@@ -179,23 +180,45 @@ export function getHistory(context: ActionContext, limit = HISTORY_LIMIT) {
 // --- Overview ---
 
 const ACTIVITY_ROWS = 20;
+/** Rows per list on the Server home; `counts` gives the full totals. */
+export const OVERVIEW_ROWS = 5;
 
-/** Open counts, the actor's own open requests, and the latest activity. */
-export function getOverview(context: ActionContext) {
-  const { scope, userId } = context;
+/**
+ * The Server home: open counts, the top open items of each kind (def calls by
+ * landing time, the stack in queue order, pushes and scouts oldest first), the
+ * actor's own open requests, their linked account, and the latest activity.
+ */
+export async function getOverview(context: ActionContext) {
+  const { scope, userId, guildId, config } = context;
   const stack = getGuildDefenseData(scope).requests;
-  const defCalls = getDefCalls(scope).filter((c) => defCallStatus(c) === "open");
+  const defCalls = getDefCalls(scope)
+    .filter((c) => defCallStatus(c) === "open")
+    .sort((a, b) => a.landingAt - b.landingAt);
   const pushes = getAllPushRequests(scope).filter((p) => !p.closed);
   const scouts = getAllScoutRequests(scope).filter((s) => s.status === "open");
+  const account = getAccountForUser(guildId, userId);
+  const key = config.serverKey;
+  const top = async <T extends { x: number; y: number }>(rows: T[]) =>
+    (await withVillages(key, rows.slice(0, OVERVIEW_ROWS))).map((row) => ({ ...row, mapUrl: key ? getMapLink(key, row) : null }));
   return {
     counts: { stack: stack.length, defCalls: defCalls.length, pushes: pushes.length, scouts: scouts.length },
+    stack: await top(
+      stack.map((r) => ({ id: r.id, x: r.x, y: r.y, needed: r.troopsNeeded, sent: r.troopsSent, requesterId: r.requesterId }))
+    ),
+    defCalls: await top(
+      defCalls.map((c) => ({ id: c.id, x: c.x, y: c.y, landingAt: c.landingAt, needed: c.troopsNeeded ?? null, sent: c.troopsSent }))
+    ),
+    pushes: await top(pushes.map((p) => ({ id: p.id, x: p.x, y: p.y, needed: p.resourcesNeeded, sent: p.resourcesSent }))),
+    scouts: await top(scouts.map((s) => ({ id: s.id, x: s.x, y: s.y, note: s.note || null, going: s.going.length }))),
     mine: {
       stack: stack.filter((r) => r.requesterId === userId).map((r) => r.id),
       defCalls: defCalls.filter((r) => r.requesterId === userId).map((r) => r.id),
       pushes: pushes.filter((r) => r.requesterId === userId).map((r) => r.id),
       scouts: scouts.filter((r) => r.requesterId === userId).map((r) => r.id),
     },
+    /** The viewer's linked account and its sitters' user IDs, or null when not linked. */
+    myAccount: account ? { name: account, sitterIds: getGuildPlayerData(guildId).sitters[account] ?? [] } : null,
+    timezone: config.serverTimezone ?? null,
     activity: getHistory(context, ACTIVITY_ROWS),
   };
 }
-

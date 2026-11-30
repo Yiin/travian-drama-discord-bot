@@ -4,7 +4,7 @@ import { ChevronRight, Crosshair, Layers, Link2, Settings, Shield, Truck, Undo2,
 import { DiscordText } from "@/components/discord-text";
 import { PageHeader } from "@/components/page-header";
 import { PageLink } from "@/components/page-link";
-import { EmptyState, ErrorState } from "@/components/states";
+import { ErrorState } from "@/components/states";
 import { Countdown, TimeDisplay } from "@/components/time-display";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,7 @@ import { VillageChip } from "@/components/village-chip";
 import { setLinkAccountOpen, useAction } from "@/lib/actions";
 import { apiSend, guildPath, scopePath } from "@/lib/api";
 import { formatResources, formatTroops } from "@/lib/format";
-import type { Overview } from "@/lib/overview";
+import { villageInfo, type Overview } from "@/lib/overview";
 import type { Page } from "@/lib/pages";
 import { overviewQuery } from "@/lib/queries";
 import { useScope, type ScopeValue } from "@/lib/scope";
@@ -44,12 +44,8 @@ function ServerHome() {
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : isPending ? (
         <HomeSkeleton />
-      ) : data ? (
-        <HomeGrid data={data} />
       ) : (
-        <EmptyState icon={Layers} title="Nothing to show yet">
-          The server does not send home data yet. The bot in Discord works as usual.
-        </EmptyState>
+        <HomeGrid data={data} />
       )}
     </>
   );
@@ -170,7 +166,7 @@ function Amount({ sent, needed, format }: { sent: number; needed: number; format
 
 function DefCallsCard({ data }: { data: Overview }) {
   const now = useNow();
-  const calls = [...data.defCalls].sort((a, b) => a.landingAt - b.landingAt);
+  const calls = data.defCalls;
   return (
     <HomeCard page="def-calls" title="Def calls" icon={Shield} count={data.counts.defCalls}>
       {calls.length === 0 ? (
@@ -186,16 +182,22 @@ function DefCallsCard({ data }: { data: Overview }) {
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
                   <span className="font-mono text-xs text-muted-foreground">#{call.id}</span>
-                  <VillageChip village={call.village} className="min-w-0" />
+                  <VillageChip village={villageInfo(call)} className="min-w-0" />
                   <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                    <TimeDisplay at={call.landingAt} timeZone={data.timezone} style="time" />
+                    <TimeDisplay at={call.landingAt} timeZone={data.timezone ?? undefined} style="time" />
                     <Countdown at={call.landingAt} className="text-sm" />
                   </span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <Progress sent={call.sent} needed={call.needed} label={`Def call #${call.id} progress`} />
-                  <Amount sent={call.sent} needed={call.needed} format={formatTroops} />
-                </div>
+                {call.needed === null ? (
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground tabular-nums">{formatTroops(call.sent)}</span> sent, no limit
+                  </p>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <Progress sent={call.sent} needed={call.needed} label={`Def call #${call.id} progress`} />
+                    <Amount sent={call.sent} needed={call.needed} format={formatTroops} />
+                  </div>
+                )}
               </li>
             );
           })}
@@ -219,7 +221,7 @@ function StackCard({ data }: { data: Overview }) {
                 {i + 1}
               </span>
               <div className="flex min-w-0 items-center gap-2">
-                <VillageChip village={request.village} className="min-w-0" />
+                <VillageChip village={villageInfo(request)} className="min-w-0" />
                 <span className="hidden font-mono text-xs text-muted-foreground sm:inline">#{request.id}</span>
               </div>
               <div className="flex items-center gap-3">
@@ -244,7 +246,7 @@ function PushesCard({ data }: { data: Overview }) {
         <ul className="grid gap-3">
           {data.pushes.map((push) => (
             <li key={push.id} className="grid gap-2">
-              <VillageChip village={push.village} className="justify-self-start" />
+              <VillageChip village={villageInfo(push)} className="justify-self-start" />
               <div className="flex items-center gap-3">
                 <Progress sent={push.sent} needed={push.needed} label={`Push #${push.id} progress`} />
                 <Amount sent={push.sent} needed={push.needed} format={formatResources} />
@@ -267,7 +269,7 @@ function ScoutsCard({ data }: { data: Overview }) {
           {data.scouts.map((scout) => (
             <li key={scout.id} className="grid gap-1">
               <div className="flex min-w-0 items-center justify-between gap-2">
-                <VillageChip village={scout.village} className="min-w-0" />
+                <VillageChip village={villageInfo(scout)} className="min-w-0" />
                 {scout.going > 0 ? <Badge tone="info">{scout.going} going</Badge> : <Badge tone="open">Nobody yet</Badge>}
               </div>
               {scout.note ? <p className="truncate pl-1 text-xs text-muted-foreground">{scout.note}</p> : null}
@@ -281,6 +283,7 @@ function ScoutsCard({ data }: { data: Overview }) {
 
 function MyAccountCard({ data }: { data: Overview }) {
   const account = data.myAccount;
+  const sitters = account?.sitterIds.map((id) => data.mentions.users[id] ?? id) ?? [];
   return (
     <HomeCard page="accounts" title="My account" icon={UserRound}>
       {account ? (
@@ -294,7 +297,7 @@ function MyAccountCard({ data }: { data: Overview }) {
           </div>
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <Users className="size-4 shrink-0" />
-            {account.sitters.length ? <span className="truncate">Sitters: {account.sitters.join(", ")}</span> : "No sitters"}
+            {sitters.length ? <span className="truncate">Sitters: {sitters.join(", ")}</span> : "No sitters"}
           </p>
         </div>
       ) : (
@@ -321,18 +324,19 @@ function ActivityCard({ data }: { data: Overview }) {
         <ul className="grid">
           {data.activity.map((row) => {
             const name = data.mentions.users[row.userId] ?? "Someone";
+            const state = row.undone ? "undone" : row.expired ? "expired" : "done";
             return (
               <li key={row.id} className="flex gap-3 border-b py-2.5 first:pt-0 last:border-b-0 last:pb-0">
                 <Avatar name={name} className="mt-0.5 size-7 text-[10px]" />
-                <div className={cn("grid min-w-0 flex-1 gap-1", row.state !== "done" && "opacity-70")}>
-                  <DiscordText text={row.text} mentions={data.mentions} className="text-sm" />
+                <div className={cn("grid min-w-0 flex-1 gap-1", state !== "done" && "opacity-70")}>
+                  <DiscordText text={row.description} mentions={data.mentions} className="text-sm" />
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span title={new Date(row.at).toLocaleString()}>{formatRelative(row.at, now)}</span>
-                    {row.state === "undone" ? <Badge tone="closed">Undone</Badge> : null}
-                    {row.state === "expired" ? <Badge tone="closed">Expired</Badge> : null}
+                    <span title={new Date(row.timestamp).toLocaleString()}>{formatRelative(row.timestamp, now)}</span>
+                    {state === "undone" ? <Badge tone="closed">Undone</Badge> : null}
+                    {state === "expired" ? <Badge tone="closed">Expired</Badge> : null}
                   </div>
                 </div>
-                {row.canUndo && row.state === "done" ? (
+                {row.canUndo ? (
                   <Button
                     size="sm"
                     variant="ghost"

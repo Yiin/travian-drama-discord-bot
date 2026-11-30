@@ -1,22 +1,27 @@
-import type { Mentions } from "./api";
+import type { InferResponseType } from "hono/client";
+import type { rpc } from "./api";
 import type { VillageInfo } from "@/components/village-chip";
 
-/**
- * What the Server home reads from `S/overview` (design "API surface"). The
- * route belongs to WD-API-REQ; this is the shape the page expects. If the route
- * returns a different shape, change it here and in `routes/g/$guild/$confed/index.tsx`.
- */
-export interface Overview {
-  counts: { stack: number; defCalls: number; pushes: number; scouts: number };
-  /** Top of the stack queue, in queue order. */
-  stack: { id: number; village: VillageInfo; needed: number; sent: number; requesterId: string }[];
-  defCalls: { id: number; village: VillageInfo; landingAt: number; needed: number; sent: number }[];
-  pushes: { id: number; village: VillageInfo; needed: number; sent: number }[];
-  scouts: { id: number; village: VillageInfo; note?: string; going: number }[];
-  /** The viewer's linked account, or null when not linked. */
-  myAccount: { name: string; sitters: string[] } | null;
-  timezone?: string;
-  /** Last 20 history rows, newest first. `text` is the action's own description (Discord markdown). */
-  activity: { id: number; at: number; userId: string; text: string; state: "done" | "undone" | "expired"; canUndo: boolean }[];
-  mentions: Mentions;
+/** What `S/overview` answers, inferred from the route so a shape change fails the type-check. */
+export type Overview = InferResponseType<(typeof rpc.api.g)[":guildId"][":confed"]["overview"]["$get"], 200>;
+
+/** An overview row with coordinates, its map snapshot village and map link. */
+interface VillageRow {
+  x: number;
+  y: number;
+  village: { villageName: string; playerName: string; allianceName: string; population: number } | null;
+  mapUrl: string | null;
+}
+
+/** The chip's view of an overview row. Unknown villages show coordinates only. */
+export function villageInfo(row: VillageRow): VillageInfo {
+  return {
+    x: row.x,
+    y: row.y,
+    name: row.village?.villageName,
+    player: row.village?.playerName,
+    alliance: row.village?.allianceName,
+    population: row.village?.population,
+    mapUrl: row.mapUrl ?? undefined,
+  };
 }

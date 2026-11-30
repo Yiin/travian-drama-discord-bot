@@ -1,6 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ApiError, apiGet, rpc, scopePath, unwrap, type GuildSummary, type PermissionHints, type SessionUser } from "./api";
-import { devOverview } from "./dev-stubs";
 import type { Overview } from "./overview";
 
 /**
@@ -39,16 +38,7 @@ export function hintsQuery(guildId: string, confed: string) {
 export function overviewQuery(guildId: string, confed: string) {
   return queryOptions({
     queryKey: ["overview", guildId, confed],
-    queryFn: async (): Promise<Overview | null> => {
-      try {
-        return await apiGet<Overview>(`${scopePath(guildId, confed)}/overview`);
-      } catch (error) {
-        // shortcut: S/overview belongs to WD-API-REQ and may not exist yet. Dev builds show
-        // stub data, production shows empty cards. Delete this branch once the route lands.
-        if (error instanceof ApiError && error.status === 404) return import.meta.env.DEV ? devOverview(confed) : null;
-        throw error;
-      }
-    },
+    queryFn: () => apiGet<Overview>(`${scopePath(guildId, confed)}/overview`),
   });
 }
 

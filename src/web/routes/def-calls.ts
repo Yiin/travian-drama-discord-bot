@@ -54,7 +54,7 @@ export const scoped = new Hono<ScopedEnv>()
     const input = { requestId: id, troops: body.data.troops, creditUserId: body.data.forUserId };
     return runAction(c, () => executeDefCallEditAction(ctx, input));
   })
-  .post("/def-calls/:id/close", (c) => {
+  .post("/def-calls/:id/close", async (c) => {
     const id = idParam(c);
     if (id === null) return notFound(c);
     const ctx = c.var.ctx;

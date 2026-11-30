@@ -61,13 +61,13 @@ export const scoped = new Hono<ScopedEnv>()
     const input = { requestId: id, resourcesNeeded: body.data.amount };
     return runAction(c, () => executePushEditAction(ctx, input), validatePushConfig(ctx.scope));
   })
-  .post("/pushes/:id/close", (c) => {
+  .post("/pushes/:id/close", async (c) => {
     const id = idParam(c);
     if (id === null) return notFound(c);
     const ctx = c.var.ctx;
     return runAction(c, () => executePushCloseAction(ctx, { requestId: id }, {}), validatePushConfig(ctx.scope));
   })
-  .delete("/pushes/:id", (c) => {
+  .delete("/pushes/:id", async (c) => {
     const id = idParam(c);
     if (id === null) return notFound(c);
     const ctx = c.var.ctx;
