@@ -1,8 +1,4 @@
-import * as fs from "fs";
-import * as path from "path";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "player-accounts.json");
+import { docStore } from "../db";
 
 export interface GuildPlayerData {
   // Map InGameName -> array of user IDs who have this account
@@ -13,27 +9,8 @@ export interface GuildPlayerData {
   notPlaying: string[];
 }
 
-type AllGuildData = Record<string, GuildPlayerData>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllData(): AllGuildData {
-  ensureDataDir();
-  if (!fs.existsSync(DATA_FILE)) {
-    return {};
-  }
-  const raw = fs.readFileSync(DATA_FILE, "utf-8");
-  return JSON.parse(raw);
-}
-
-function saveAllData(data: AllGuildData): void {
-  ensureDataDir();
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
-}
+/** One row per guild in `player_accounts`. Was `data/player-accounts.json`. */
+const store = docStore<GuildPlayerData>("player_accounts", "guild_id");
 
 function getDefaultGuildData(): GuildPlayerData {
   return {
@@ -44,8 +21,7 @@ function getDefaultGuildData(): GuildPlayerData {
 }
 
 export function getGuildPlayerData(guildId: string): GuildPlayerData {
-  const allData = loadAllData();
-  const data = allData[guildId] || getDefaultGuildData();
+  const data = store.get(guildId) ?? getDefaultGuildData();
   if (!data.notPlaying) {
     data.notPlaying = [];
   }
@@ -53,9 +29,7 @@ export function getGuildPlayerData(guildId: string): GuildPlayerData {
 }
 
 function saveGuildData(guildId: string, data: GuildPlayerData): void {
-  const allData = loadAllData();
-  allData[guildId] = data;
-  saveAllData(allData);
+  store.put(guildId, data);
 }
 
 /**

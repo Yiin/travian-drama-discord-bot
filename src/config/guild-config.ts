@@ -1,9 +1,5 @@
-import fs from "fs";
-import path from "path";
+import { docStore } from "../db";
 import type { Scope } from "./scope";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const CONFIG_FILE = path.join(DATA_DIR, "guilds.json");
 
 /** Settings each confed has on its own. The main confed keeps them at the top of `GuildConfig`. */
 export interface ConfedSettings {
@@ -44,31 +40,11 @@ export type Permission = "request" | "manage";
 
 export type GuildPermissions = Record<Permission, string[]>;
 
-type GuildConfigs = Record<string, GuildConfig>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadConfigs(): GuildConfigs {
-  ensureDataDir();
-  if (!fs.existsSync(CONFIG_FILE)) {
-    return {};
-  }
-  const data = fs.readFileSync(CONFIG_FILE, "utf-8");
-  return JSON.parse(data);
-}
-
-function saveConfigs(configs: GuildConfigs): void {
-  ensureDataDir();
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(configs, null, 2));
-}
+/** One row per guild in `guild_config`. Was `data/guilds.json`. */
+const store = docStore<GuildConfig>("guild_config", "guild_id");
 
 export function getGuildConfig(guildId: string): GuildConfig {
-  const configs = loadConfigs();
-  return configs[guildId] || {};
+  return store.get(guildId) ?? {};
 }
 
 /**
@@ -90,68 +66,57 @@ export function getConfed(scope: Scope): Confed | undefined {
 }
 
 export function setConfedSetting(scope: Scope, key: keyof ConfedSettings, value: string | null): void {
-  const configs = loadConfigs();
-  const config = configs[scope.guildId] ?? {};
   const apply = <T extends ConfedSettings>(target: T): T => {
     const next = { ...target };
     if (value === null) delete next[key];
     else next[key] = value;
     return next;
   };
-  if (!scope.confedId) {
-    configs[scope.guildId] = apply(config);
-  } else {
-    configs[scope.guildId] = {
-      ...config,
-      confeds: (config.confeds ?? []).map((c) => (c.id === scope.confedId ? apply(c) : c)),
-    };
-  }
-  saveConfigs(configs);
+  store.update(scope.guildId, (config = {}) =>
+    scope.confedId
+      ? { ...config, confeds: (config.confeds ?? []).map((c) => (c.id === scope.confedId ? apply(c) : c)) }
+      : apply(config)
+  );
 }
 
 export function addConfed(guildId: string, name: string, categoryId: string): Confed {
-  const configs = loadConfigs();
-  const config = configs[guildId] ?? {};
-  const nextId = config.nextConfedId ?? 1;
-  const confed: Confed = { id: `c${nextId}`, name, categoryId };
-  configs[guildId] = { ...config, confeds: [...(config.confeds ?? []), confed], nextConfedId: nextId + 1 };
-  saveConfigs(configs);
+  let confed!: Confed;
+  store.update(guildId, (config = {}) => {
+    const nextId = config.nextConfedId ?? 1;
+    confed = { id: `c${nextId}`, name, categoryId };
+    return { ...config, confeds: [...(config.confeds ?? []), confed], nextConfedId: nextId + 1 };
+  });
   return confed;
 }
 
 /** Unbinds a confed from its category. Its requests and stats stay on disk. */
 export function removeConfed(guildId: string, confedId: string): void {
-  const configs = loadConfigs();
-  const config = configs[guildId] ?? {};
-  configs[guildId] = { ...config, confeds: (config.confeds ?? []).filter((c) => c.id !== confedId) };
-  saveConfigs(configs);
+  store.update(guildId, (config = {}) => ({
+    ...config,
+    confeds: (config.confeds ?? []).filter((c) => c.id !== confedId),
+  }));
 }
 
 export function setServerTimezone(
   guildId: string,
   timezone: string | null
 ): void {
-  const configs = loadConfigs();
-  if (timezone === null) {
-    const { serverTimezone, ...rest } = configs[guildId] || {};
-    configs[guildId] = rest;
-  } else {
-    configs[guildId] = { ...configs[guildId], serverTimezone: timezone };
-  }
-  saveConfigs(configs);
+  store.update(guildId, (config = {}) => {
+    if (timezone !== null) return { ...config, serverTimezone: timezone };
+    const { serverTimezone, ...rest } = config;
+    return rest;
+  });
 }
 
 export function setServerKey(guildId: string, serverKey: string): void {
-  const configs = loadConfigs();
-  configs[guildId] = { ...configs[guildId], serverKey };
-  saveConfigs(configs);
+  store.update(guildId, (config = {}) => ({ ...config, serverKey }));
 }
 
 export function setPermissionRoles(guildId: string, permission: Permission, roleIds: string[]): void {
-  const configs = loadConfigs();
-  const current = configs[guildId]?.permissions ?? { request: [], manage: [] };
-  configs[guildId] = { ...configs[guildId], permissions: { ...current, [permission]: roleIds } };
-  saveConfigs(configs);
+  store.update(guildId, (config = {}) => {
+    const current = config.permissions ?? { request: [], manage: [] };
+    return { ...config, permissions: { ...current, [permission]: roleIds } };
+  });
 }
 
 export function setAccountReminderMessage(
@@ -159,19 +124,16 @@ export function setAccountReminderMessage(
   channelId: string,
   messageId: string
 ): void {
-  const configs = loadConfigs();
-  configs[guildId] = {
-    ...configs[guildId],
+  store.update(guildId, (config = {}) => ({
+    ...config,
     accountReminderChannelId: channelId,
     accountReminderMessageId: messageId,
-  };
-  saveConfigs(configs);
+  }));
 }
 
 export function getAllConfiguredServers(): { guildId: string; serverKey: string }[] {
-  const configs = loadConfigs();
   const servers: { guildId: string; serverKey: string }[] = [];
-  for (const [guildId, config] of Object.entries(configs)) {
+  for (const [guildId, config] of store.getAll()) {
     if (config.serverKey) {
       servers.push({ guildId, serverKey: config.serverKey });
     }

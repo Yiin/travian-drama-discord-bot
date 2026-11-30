@@ -1,10 +1,11 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { ButtonStyle } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { errors } from "../../actions/messages";
 import type { GuildConfig } from "../../config/guild-config";
+import { exportLegacyJson, seedLegacyJson } from "../../__tests__/helpers/legacy-data";
 
 const originalCwd = process.cwd();
 let dir: string;
@@ -113,7 +114,7 @@ describe("map-scheduler status recording and concise logging", () => {
       g1: { serverKey: "ts30.x3.america", defenseChannelId: "10" },
       g2: { serverKey: "finals", defenseChannelId: "20" },
     };
-    writeFileSync(join(dir, "data", "guilds.json"), JSON.stringify(initialGuilds, null, 2));
+    await seedLegacyJson("guilds.json", initialGuilds);
 
     const dnsErr = Object.assign(new Error("getaddrinfo ENOTFOUND ts30.x3.america.travian.com"), {
       code: "ENOTFOUND",
@@ -147,7 +148,7 @@ describe("map-scheduler status recording and concise logging", () => {
     expect(warnLine).not.toContain("\n");
 
     // Guild config was not modified automatically
-    expect(JSON.parse(readFileSync(join(dir, "data", "guilds.json"), "utf-8"))).toEqual(initialGuilds);
+    expect(await exportLegacyJson("guilds.json")).toEqual(initialGuilds);
   });
 
   it("still logs unexpected unknown errors via console.error", async () => {
@@ -180,7 +181,7 @@ describe("setup show and setup panel unreachable server warnings", () => {
       defenseChannelId: "10",
       confeds: [{ id: "c1", name: "BBCTM", categoryId: "99", defenseChannelId: "100" }],
     };
-    writeFileSync(join(dir, "data", "guilds.json"), JSON.stringify({ g1: config }, null, 2));
+    await seedLegacyJson("guilds.json", { g1: config });
 
     const expectedMsg = errors.serverUnreachable("ts30.x3.america", "2026-10-09");
     expect(expectedMsg).toBe(

@@ -78,6 +78,7 @@ import {
   UNDO_BUTTON_PREFIX,
 } from "./services/button-handlers/index";
 import { registerCommands } from "./actions/messages";
+import { runMigrations } from "./db/migrate";
 import { LOOKUP_PLAYER_SELECT_ID, isLookupPickerActive } from "./commands/lookup";
 import { STATS_RESET_CONFIRM_ID, STATS_RESET_CANCEL_ID, isStatsResetActive } from "./commands/stats";
 import { ensureMigrated as ensureStackMigrated } from "./services/defense-requests";
@@ -364,6 +365,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
   console.error("DISCORD_TOKEN is not set in environment variables");
+  process.exit(1);
+}
+
+// Bring data/drama.sqlite up to date and import any legacy JSON before anything reads a store
+try {
+  runMigrations();
+} catch (error) {
+  console.error((error as Error).message);
   process.exit(1);
 }
 
