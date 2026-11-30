@@ -283,7 +283,7 @@ function ScoutsCard({ data }: { data: Overview }) {
 
 function MyAccountCard({ data }: { data: Overview }) {
   const account = data.myAccount;
-  const sitters = account?.sitterIds.map((id) => data.mentions.users[id] ?? id) ?? [];
+  const sitters = account?.sitters.map((s) => s.account ?? data.mentions.users[s.userId] ?? "a member") ?? [];
   return (
     <HomeCard page="accounts" title="My account" icon={UserRound}>
       {account ? (

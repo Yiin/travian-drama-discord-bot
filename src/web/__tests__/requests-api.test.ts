@@ -775,7 +775,7 @@ describe("request reads", () => {
     expect(json.defCalls).toEqual([expect.objectContaining({ id: 1, x: 30, y: 40, needed: null, sent: 0 })]);
     expect(json.pushes).toEqual([expect.objectContaining({ id: 1, needed: 100000, sent: 0 })]);
     expect(json.scouts).toEqual([expect.objectContaining({ id: 1, note: "fake?", going: 0 })]);
-    expect(json.myAccount).toEqual({ name: `${MEMBERS.requester.username}Acc`, sitterIds: [] });
+    expect(json.myAccount).toEqual({ name: `${MEMBERS.requester.username}Acc`, sitters: [] });
     expect(json.mentions).toEqual({ users: expect.any(Object), roles: {}, channels: {} });
   });
 });

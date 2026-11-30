@@ -216,8 +216,13 @@ export async function getOverview(context: ActionContext) {
       pushes: pushes.filter((r) => r.requesterId === userId).map((r) => r.id),
       scouts: scouts.filter((r) => r.requesterId === userId).map((r) => r.id),
     },
-    /** The viewer's linked account and its sitters' user IDs, or null when not linked. */
-    myAccount: account ? { name: account, sitterIds: getGuildPlayerData(guildId).sitters[account] ?? [] } : null,
+    /** The viewer's linked account and its sitters (with their own linked account, if any), or null when not linked. */
+    myAccount: account
+      ? {
+          name: account,
+          sitters: (getGuildPlayerData(guildId).sitters[account] ?? []).map((id) => ({ userId: id, account: getAccountForUser(guildId, id) })),
+        }
+      : null,
     timezone: config.serverTimezone ?? null,
     activity: getHistory(context, ACTIVITY_ROWS),
   };

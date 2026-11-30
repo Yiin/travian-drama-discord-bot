@@ -23,7 +23,7 @@ export const scoped = new Hono<ScopedEnv>()
     // Every user the page names: requesters, sitters and the actors in the activity rows.
     const texts = [
       ...overview.stack.map((r) => `<@${r.requesterId}>`),
-      ...(overview.myAccount?.sitterIds ?? []).map((id) => `<@${id}>`),
+      ...(overview.myAccount?.sitters ?? []).map((s) => `<@${s.userId}>`),
       ...overview.activity.flatMap((row) => [`<@${row.userId}>`, row.description]),
     ];
     return c.json({ ...overview, mentions: resolveMentions(ctx.client, ctx.guildId, texts) });
