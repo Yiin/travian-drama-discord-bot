@@ -32,6 +32,7 @@ npm run dev          # Run bot in development mode (ts-node)
 npm run build        # Compile TypeScript to dist/
 npm start            # Run compiled bot (production)
 npm run migrate      # Run src/migrate-map-data.ts (one-off map data migration)
+npm run web:dev      # Web dashboard with a fake Discord client and seeded data, no token
 npm test             # Run all vitest tests
 npx vitest run path/to/file.test.ts   # Run a single test file
 ```
@@ -121,6 +122,16 @@ Every live message is a Components V2 container (`ContainerBuilder`, `flags: Mes
 `src/services/setup-panel.ts` is the setup surface. On `Events.GuildCreate` the bot posts the welcome panel (a Components V2 container with a `Set server` modal button, four `ChannelSelectMenu` pickers, a `RoleSelectMenu` for the scout role, a `Set timezone` modal button, two multi-select `RoleSelectMenu`s for the `request` and `manage` permissions, and a ✅/⬜ footer) to the system channel, or the first text channel it can write to. `/setup panel` opens the same panel ephemerally; `/setup show` prints the same checklist as text, plus the permission lists. Every picker saves at once and re-renders the panel with `update()`. `Finish setup` (enabled once the server and one channel are set) posts the empty stack panel (`updateGlobalMessage`), the def-call hub (`refreshHubChannel`), and a one-line hint in empty push and scout channels, then swaps the panel for a "Setup complete" view. Server, channel and timezone changes go through `src/actions/setup.action.ts` so slash command and panel say the same thing.
 
 Errors that have a fix carry the fix as a button: `failReply()` / `failEdit()` in `src/actions/messages.ts` add `Link account` (opens the account-link modal; the confirmation then names the command to retry) to the not-linked error, and `Open setup` (admins) or `Ping an admin` (throttled to one per guild per 10 minutes) to the not-set-up error. Use them instead of `{ content: result.error }`.
+
+### Web dashboard (`src/web/`)
+
+The bot process also runs a Hono web server (design: `docs/web-dashboard/design.md`). `startWebServer()` in `src/web/server.ts` listens on `PORT` (default 3000) and answers 503 until the Discord client is ready. It needs no env var to start; sign-in needs `DISCORD_CLIENT_SECRET` (and `WEB_BASE_URL`, `DISCORD_CLIENT_ID` when they differ from the request origin and the bot's app ID).
+
+- `src/web/app.ts` (`createWebApp`) wires middleware and mounts the route modules. Add API routes in `src/web/routes/<area>.ts`, never in `app.ts`: `scoped` routes sit under `/api/g/:guildId/:confed` (`c.var.ctx` is the `ActionContext`), `guild` routes under `/api/g/:guildId` (`c.var.member`). Chain route definitions so their types reach `AppType`.
+- Sign-in: Discord OAuth with the `identify` scope (`src/web/auth.ts`); sessions in the `web_sessions` table (`src/web/session.ts`). Members, roles and confed visibility come from the bot client through `MemberDirectory` (`src/web/directory.ts`), so the web context (`src/web/context.ts`) gets the same permission answers as Discord.
+- Every mutation must carry this site's `Origin`. Mutations return `actionEnvelope()` from `src/web/result.ts`.
+- Live updates: `EventHub` (`src/web/events.ts`) maps change-bus events to query keys and sends them over SSE at `/api/events?guild=`.
+- `npm run web:dev` runs the app with a fake Discord client, `FakeMemberDirectory` and seeded data in `.web-dev/` (`src/web/dev-fixtures.ts`). Sign in with `POST /auth/dev-login { userId }`. Tests use the same fixtures.
 
 ### Travian server key format
 

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createWebApp, type WebAppOptions } from "../app";
+import { createWebApp, type AppType, type WebAppOptions } from "../app";
 import { createDevClient, createDevDirectory, DEV, seedDevData } from "../dev-fixtures";
 import { invalidationFor } from "../events";
 import { OAUTH_COOKIE } from "../auth";
@@ -157,19 +157,22 @@ describe("api", () => {
 
   it("lists only guilds where the member is in the directory", async () => {
     const app = makeApp();
-    const plain = await (await app.request("/api/me/guilds", { headers: { Cookie: await signIn(app, DEV.users.plain) } })).json();
-    expect(plain.map((g: { id: string }) => g.id)).toEqual([DEV.guild]);
+    type GuildRow = { id: string; confeds: unknown; roles: { name: string }[] };
+    const guilds = async (userId: string) =>
+      (await (await app.request("/api/me/guilds", { headers: { Cookie: await signIn(app, userId) } })).json()) as GuildRow[];
+    const plain = await guilds(DEV.users.plain);
+    expect(plain.map((g) => g.id)).toEqual([DEV.guild]);
     expect(plain[0].confeds).toEqual([{ id: "main", name: "Main" }]);
 
-    const admin = await (await app.request("/api/me/guilds", { headers: { Cookie: await signIn(app, DEV.users.admin) } })).json();
-    expect(admin.map((g: { id: string }) => g.id)).toEqual([DEV.guild, DEV.otherGuild]);
+    const admin = await guilds(DEV.users.admin);
+    expect(admin.map((g) => g.id)).toEqual([DEV.guild, DEV.otherGuild]);
     expect(admin[0].confeds).toEqual([
       { id: "main", name: "Main" },
       { id: "c1", name: "BBCTM" },
     ]);
 
-    const manager = await (await app.request("/api/me/guilds", { headers: { Cookie: await signIn(app, DEV.users.manager) } })).json();
-    expect(manager[0].roles.map((r: { name: string }) => r.name)).toEqual(["Officers", "Requesters"]);
+    const manager = await guilds(DEV.users.manager);
+    expect(manager[0].roles.map((r) => r.name)).toEqual(["Officers", "Requesters"]);
   });
 
   it("gives 404 for a hidden confed, an unknown confed and a foreign guild", async () => {
@@ -265,5 +268,18 @@ describe("live events", () => {
     // Two writes inside 250 ms give one event.
     expect(text.split("event: invalidate").length).toBe(2);
     await reader.cancel();
+  });
+});
+
+describe("RPC client", () => {
+  it("reaches routes through hc<AppType>", async () => {
+    const { hc } = await import("hono/client");
+    const app = makeApp();
+    const cookie = await signIn(app, DEV.users.manager);
+    const client = hc<AppType>("http://localhost", { fetch: app.request, headers: { Cookie: cookie } });
+    const me = await client.api.me.$get();
+    expect(me.status).toBe(200);
+    const hints = await client.api.g[":guildId"][":confed"].me.$get({ param: { guildId: DEV.guild, confed: "main" } });
+    expect((await hints.json()).canManage).toBe(true);
   });
 });
