@@ -79,6 +79,8 @@ const DEV_GUILD_MEMBERS: readonly FakeMember[] = [
 
 const DEV_OTHER_GUILD_MEMBERS: readonly FakeMember[] = [
   { userId: DEV.users.admin, username: "admin", owner: true },
+  // Non-admin member on the unconfigured guild so web:dev & E2E can render the non-admin "Ask an admin" setup banner.
+  { userId: DEV.users.manager, username: "manager" },
 ];
 
 function seedCachedMembers(client: ReturnType<typeof createFakeClient>, guildId: string, members: readonly FakeMember[]): void {

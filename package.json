@@ -13,7 +13,8 @@
     "web:help": "ts-node src/web/build-help.ts",
     "web:install": "npm --prefix web ci",
     "web:build": "npm --prefix web run build",
-    "web:test": "npm --prefix web run typecheck && npm --prefix web test"
+    "web:test": "npm --prefix web run typecheck && npm --prefix web test",
+    "web:e2e": "npm --prefix web run e2e"
   },
   "keywords": [
     "discord",
