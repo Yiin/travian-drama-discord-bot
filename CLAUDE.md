@@ -10,6 +10,10 @@ npm run build        # Compile TypeScript to dist/
 npm start            # Run compiled bot (production)
 npm run migrate      # Run src/migrate-map-data.ts (one-off map data migration)
 npm run web:dev      # Web dashboard with a fake Discord client and seeded data, no token
+npm run web:install  # Install the web app's own packages (web/, npm)
+npm run web:build    # Build the web app into web/dist (the bot serves it)
+npm run web:test     # Type-check and test the web app
+npm run web:help     # Regenerate web/src/generated/help.json after changing a command
 npm test             # Run all vitest tests
 npx vitest run path/to/file.test.ts   # Run a single test file
 ```
@@ -109,6 +113,16 @@ The bot process also runs a Hono web server (design: `docs/web-dashboard/design.
 - Every mutation must carry this site's `Origin`. Mutations return `actionEnvelope()` from `src/web/result.ts`.
 - Live updates: `EventHub` (`src/web/events.ts`) maps change-bus events to query keys and sends them over SSE at `/api/events?guild=`.
 - `npm run web:dev` runs the app with a fake Discord client, `FakeMemberDirectory` and seeded data in `.web-dev/` (`src/web/dev-fixtures.ts`). Sign in with `POST /auth/dev-login { userId }`. Tests use the same fixtures.
+
+### Web app (`web/`)
+
+A separate npm package: Vite, React 19, TanStack Router (file routes in `web/src/routes/`), TanStack Query, Tailwind v4. `vite build` writes `web/src/routeTree.gen.ts`; commit it. For local work run `npm run web:dev` with `WEB_BASE_URL=http://localhost:5173` and `npx vite` in `web/` (Vite proxies `/api` and `/auth`); without that origin every mutation gets 403.
+
+- `web/src/lib/api.ts`: the typed `rpc` client (`hc<AppType>`), and `apiGet` / `apiSend` for routes that are not typed yet.
+- `web/src/lib/queries.ts`: query keys match the SSE keys, so `useLiveEvents` (`lib/live.ts`) refetches them.
+- `web/src/lib/actions.tsx`: `useAction()` runs a mutation and shows the result as a toast, with Undo or the error's fix button. Use it for every mutation.
+- `web/src/lib/format.ts` ports `src/utils/format.ts`; `DiscordText` renders the actions' own Discord markdown. Never write new UI text for an action result.
+- Pages: each page lane fills its own route file. Request pages read `?new=1` (`validateNewRequest`) to open their request dialog.
 
 ### Travian server key format
 
