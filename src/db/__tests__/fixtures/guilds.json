@@ -1,0 +1,33 @@
+{
+  "1102334455667788990": {
+    "serverKey": "ts31.x3.europe",
+    "serverTimezone": "Europe/Vilnius",
+    "defenseChannelId": "1102334455667789001",
+    "scoutChannelId": "1102334455667789002",
+    "scoutRoleId": "1102334455667789003",
+    "pushChannelId": "1102334455667789004",
+    "defCallsChannelId": "1102334455667789005",
+    "accountReminderChannelId": "1102334455667789006",
+    "accountReminderMessageId": "1302334455667789007",
+    "permissions": {
+      "request": [],
+      "manage": ["1102334455667789010", "1102334455667789011"]
+    },
+    "confeds": [
+      {
+        "id": "c1",
+        "name": "BBCTM",
+        "categoryId": "1102334455667789020",
+        "defenseChannelId": "1102334455667789021",
+        "defCallsChannelId": "1102334455667789022"
+      },
+      { "id": "c3", "name": "Wing ⚔️ Ünïcödé", "categoryId": "1102334455667789030" }
+    ],
+    "nextConfedId": 4
+  },
+  "1202334455667788990": {
+    "serverKey": "finals",
+    "defenseChannelId": "1202334455667789001"
+  },
+  "1302334455667788990": {}
+}

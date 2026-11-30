@@ -32,7 +32,7 @@ Action functions in `src/actions/*.action.ts` (e.g. `executeDefAction`, `execute
 
 ### Permissions
 
-`src/actions/permissions.ts` is the only permission logic. Each guild has two role lists in `data/guilds.json` (`permissions: { request, manage }`):
+`src/actions/permissions.ts` is the only permission logic. Each guild has two role lists in its guild config (`permissions: { request, manage }`):
 
 - `request`: create stack, def-call, push and scout requests. Empty list: everyone.
 - `manage`: edit, remove, move, close or delete any request, edit other people's contributions, undo other people's actions. Empty list: admins only.
@@ -53,16 +53,24 @@ One Discord server can host several confederations. `src/config/scope.ts` is the
 
 ### Persisted state
 
-Everything is JSON files in `data/` (mounted as a Docker volume in `docker-compose.yml`). There is no database server — `sql.js` is only used as an in-memory parser for Travian's `map.sql`.
+Everything lives in `data/` (mounted as a Docker volume in `docker-compose.yml`). The stores are moving from JSON files into one SQLite file, `data/drama.sqlite`, through `node:sqlite` (design: `docs/web-dashboard/design.md`, "Storage: SQLite migration"). `sql.js` is only used as an in-memory parser for Travian's `map.sql`.
 
-- `data/guilds.json` — per-guild config (channels, scout role, server key, timezone, permission role lists, confeds) via `src/config/guild-config.ts`
+- `src/db/index.ts`: `db()`, `docStore<T>(table, keyColumn)` (one JSON document per key) and `transaction(fn)`. Every write emits `{ table, key }` on the change bus in `src/db/changes.ts`.
+- `src/db/migrate.ts`: `runMigrations()` runs on start before login. It applies schema migrations (`src/db/schema.ts`) and imports any legacy JSON file it finds in `data/`: back up to `data/backups/pre-sqlite-<time>/`, import, verify by export, then move the file into the backup. A parse error or mismatch stops the bot with every file in place.
+- `src/db/legacy-json.ts`: `LEGACY_STORES`, the stores already on SQLite. Add a store here in the same change that converts it; a JSON store not listed here keeps its file.
+- Rollback: `node dist/db/export-json.js` writes every converted store back to its JSON file.
+- Tests that need old-format data call `seedLegacyJson()` from `src/__tests__/helpers/legacy-data.ts`.
+
+Stores:
+
+- `guild_config` table (was `data/guilds.json`) — per-guild config (channels, scout role, server key, timezone, permission role lists, confeds) via `src/config/guild-config.ts`
 - `data/defense-requests.json` — stack queue (`/stack`) requests + per-user troop credits (`src/services/defense-requests.ts`)
 - `data/def-calls.json` — defense calls (`/def`), one thread each (`src/services/def-calls.ts`)
 - `data/push-requests.json` — active resource-push requests + per-account contributions (`src/services/push-requests.ts`)
 
 Stack, def-call and push requests carry a **stable `id`** from a per-scope `nextId` counter. Every lookup, customId, thread name, action-history entry and user-facing `#41` uses that id; queue position is array order and is shown separately. Records written before ids existed are migrated on first load (`migrateIds()` in each service), which also expires the old undo history via `src/services/history-expiry.ts`.
 - `data/action-history.json` — last 50 actions, used by `/undo` (`src/services/action-history.ts`). Every mutating action records an entry so it can be reversed.
-- `data/player-accounts.json` — Discord user ↔ in-game account mapping (`src/services/player-accounts.ts`)
+- `player_accounts` table (was `data/player-accounts.json`) — Discord user ↔ in-game account mapping (`src/services/player-accounts.ts`)
 - `data/stats.json`, `data/population-history.json` — leaderboard / population tracking
 - `data/maps/*.db` — SQLite (sql.js) snapshots of Travian map data, one per server
 
