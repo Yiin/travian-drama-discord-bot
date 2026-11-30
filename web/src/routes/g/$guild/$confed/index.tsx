@@ -19,6 +19,7 @@ import { formatResources, formatTroops } from "@/lib/format";
 import { villageInfo, type Overview } from "@/lib/overview";
 import type { Page } from "@/lib/pages";
 import { overviewQuery } from "@/lib/queries";
+import { fromUnix } from "@/lib/requests";
 import { useScope, type ScopeValue } from "@/lib/scope";
 import { formatRelative, useNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -174,7 +175,8 @@ function DefCallsCard({ data }: { data: Overview }) {
       ) : (
         <ul className="grid gap-2">
           {calls.map((call) => {
-            const urgent = call.landingAt - now < URGENT_MS && call.landingAt > now;
+            const landing = fromUnix(call.landingAt);
+            const urgent = landing - now < URGENT_MS && landing > now;
             return (
               <li
                 key={call.id}
@@ -184,8 +186,8 @@ function DefCallsCard({ data }: { data: Overview }) {
                   <span className="font-mono text-xs text-muted-foreground">#{call.id}</span>
                   <VillageChip village={villageInfo(call)} className="min-w-0" />
                   <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                    <TimeDisplay at={call.landingAt} timeZone={data.timezone ?? undefined} style="time" />
-                    <Countdown at={call.landingAt} className="text-sm" />
+                    <TimeDisplay at={landing} timeZone={data.timezone ?? undefined} style="time" />
+                    <Countdown at={landing} className="text-sm" />
                   </span>
                 </div>
                 {call.needed === null ? (
