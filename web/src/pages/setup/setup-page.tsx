@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAction } from "@/lib/actions";
 import { ApiError, apiSend, guildPath } from "@/lib/api";
 import { useScope, type ScopeValue } from "@/lib/scope";
-import { permissionsQuery, setupQuery, type SetupData } from "./api";
+import { canRunSetup, permissionsQuery, setupQuery, type SetupData } from "./api";
 import { PermissionsCard } from "./permissions-card";
 import { Check, ScopeCard } from "./scope-card";
 
@@ -24,9 +24,11 @@ import { Check, ScopeCard } from "./scope-card";
 export function SetupPage() {
   const scope = useScope()!;
   const g = scope.guild.id;
-  const setup = useQuery(setupQuery(g));
+  // Ask `/me` first: a member who cannot run setup never sends the admin-only request.
+  const allowed = canRunSetup(scope);
+  const setup = useQuery({ ...setupQuery(g), enabled: allowed === true });
   const permissions = useQuery(permissionsQuery(g));
-  const forbidden = setup.error instanceof ApiError && setup.error.status === 403;
+  const forbidden = allowed === false || (setup.error instanceof ApiError && setup.error.status === 403);
   const canEditPermissions = scope.hints?.isAdministrator ?? false;
 
   return (

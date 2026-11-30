@@ -15,7 +15,7 @@ import { useAction } from "@/lib/actions";
 import { ApiError, apiGet, apiSend, guildPath } from "@/lib/api";
 import { useScope, type ScopeValue } from "@/lib/scope";
 import { useServerTimezone } from "@/lib/server-timezone";
-import { setupQuery } from "../setup/api";
+import { canRunSetup, setupQuery } from "../setup/api";
 import { ChannelSelect } from "../setup/channel-select";
 import { parseClock, serverToUtc, utcToServer } from "./clock";
 
@@ -46,9 +46,11 @@ const remindersQuery = (g: string) =>
 export function RemindersPage() {
   const scope = useScope()!;
   const timeZone = useServerTimezone(scope);
-  const { data, error, refetch } = useQuery(remindersQuery(scope.guild.id));
+  // `/reminder` has the same gate as `/setup`; a member who fails it never sends the request.
+  const allowed = canRunSetup(scope);
+  const { data, error, refetch } = useQuery({ ...remindersQuery(scope.guild.id), enabled: allowed === true });
   const [adding, setAdding] = useState(false);
-  const forbidden = error instanceof ApiError && error.status === 403;
+  const forbidden = allowed === false || (error instanceof ApiError && error.status === 403);
   const zone = timeZone ?? "UTC";
 
   return (
