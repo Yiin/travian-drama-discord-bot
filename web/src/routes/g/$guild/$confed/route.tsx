@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { createFileRoute, notFound, Outlet } from "@tanstack/react-router";
 import { PageHeader } from "@/components/page-header";
+import { RouteError } from "@/components/route-states";
 import { EmptyState } from "@/components/states";
 import { rememberConfed } from "@/lib/scope";
 import { Compass } from "lucide-react";
@@ -11,6 +12,8 @@ export const Route = createFileRoute("/g/$guild/$confed")({
     if (!context.guild.confeds.some((c) => c.id === params.confed)) throw notFound();
   },
   component: ConfedLayout,
+  // Inside the guild shell, so a broken page keeps the nav.
+  errorComponent: RouteError,
   notFoundComponent: ConfedNotFound,
 });
 

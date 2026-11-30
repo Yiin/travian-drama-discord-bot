@@ -1,14 +1,14 @@
-import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet, type ErrorComponentProps } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
-import { Compass } from "lucide-react";
-import { EmptyState } from "@/components/states";
-import { Button } from "@/components/ui/button";
+import { SiteShell } from "@/components/app-shell";
+import { RouteError, RouteNotFound } from "@/components/route-states";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useTheme } from "@/lib/theme";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Root,
+  errorComponent: RootError,
   notFoundComponent: NotFound,
 });
 
@@ -35,15 +35,21 @@ function Root() {
   );
 }
 
+/** The root error and not-found pages replace `Root`, so they bring their own providers and the site header. */
+function RootError(props: ErrorComponentProps) {
+  return (
+    <TooltipProvider delayDuration={300}>
+      <SiteShell>
+        <RouteError {...props} />
+      </SiteShell>
+    </TooltipProvider>
+  );
+}
+
 function NotFound() {
   return (
-    <div className="mx-auto max-w-md px-4 py-16">
-      <EmptyState icon={Compass} title="Page not found">
-        <p>This address does not lead anywhere.</p>
-        <Button asChild variant="primary" size="sm" className="mt-4">
-          <Link to="/servers">Go to your servers</Link>
-        </Button>
-      </EmptyState>
-    </div>
+    <SiteShell>
+      <RouteNotFound />
+    </SiteShell>
   );
 }
