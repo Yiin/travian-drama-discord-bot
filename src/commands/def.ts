@@ -15,6 +15,7 @@ import { withRetry } from "../utils/retry";
 import { errors, confirmationEdit, asConfirm, channelUrl, failEdit } from "../actions/messages";
 import { guildCommand, requireScope } from "./shared";
 import { buildActionContext } from "../actions/context";
+import { runInScope } from "../actions/queue";
 
 export const defCommand: Command = {
   topic: "defense",
@@ -76,12 +77,12 @@ export const defCommand: Command = {
     switch (interaction.options.getSubcommand()) {
       case "request": {
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeDefCallRequestAction(context, {
+        const result = await runInScope(context.scope, () => executeDefCallRequestAction(context, {
           coords: interaction.options.getString("coords", true),
           landing: interaction.options.getString("landing", true),
           comment: interaction.options.getString("note") ?? undefined,
           troopsNeeded: interaction.options.getInteger("limit") ?? undefined,
-        });
+        }));
         if (!result.success) {
           await interaction.editReply(failEdit(result.error, interaction));
           return;
@@ -103,11 +104,11 @@ export const defCommand: Command = {
         }
         const creditUser = interaction.options.getUser("for");
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeDefCallSentAction(context, {
+        const result = await runInScope(context.scope, () => executeDefCallSentAction(context, {
           requestId: requestData.requestId,
           troops: interaction.options.getInteger("troops", true),
           creditUserId: creditUser?.id,
-        });
+        }));
         if (!result.success) {
           await interaction.editReply(failEdit(result.error, interaction));
           return;
@@ -124,11 +125,11 @@ export const defCommand: Command = {
           return;
         }
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeDefCallEditAction(context, {
+        const result = await runInScope(context.scope, () => executeDefCallEditAction(context, {
           requestId: requestData.requestId,
           troops: interaction.options.getInteger("troops", true),
           creditUserId: interaction.options.getUser("for")?.id,
-        });
+        }));
         if (!result.success) {
           await interaction.editReply(failEdit(result.error, interaction));
           return;
@@ -145,7 +146,7 @@ export const defCommand: Command = {
           return;
         }
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeDefCallCloseAction(
+        const result = await runInScope(context.scope, () => executeDefCallCloseAction(
           context,
           { requestId: requestData.requestId },
           {
@@ -156,7 +157,7 @@ export const defCommand: Command = {
               );
             },
           }
-        );
+        ));
         if (!result.success) {
           await interaction.editReply(failEdit(result.error, interaction));
         }

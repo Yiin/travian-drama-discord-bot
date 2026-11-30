@@ -561,10 +561,10 @@ export async function handleSetupPermissionSelect(interaction: RoleSelectMenuInt
     return;
   }
   // Permissions are guild-wide
-  const result = executePermissionChangeAction(buildActionContext(interaction, mainScope(guildId), getGuildConfig(guildId)), {
+  const result = await runInScope(mainScope(guildId), () => executePermissionChangeAction(buildActionContext(interaction, mainScope(guildId), getGuildConfig(guildId)), {
     permission,
     set: interaction.values,
-  });
+  }));
   if (!result.success) {
     await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
     return;

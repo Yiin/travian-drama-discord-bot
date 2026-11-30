@@ -10,6 +10,7 @@ import { executeUndoAction } from "../../actions/undo.action";
 import { errors, UNDO_BUTTON_PREFIX, failReply } from "../../actions/messages";
 import { buildActionContext } from "../../actions/context";
 import { resolveScope } from "../../config/scope";
+import { runInScope } from "../../actions/queue";
 
 export { UNDO_BUTTON_PREFIX };
 
@@ -32,10 +33,10 @@ export async function handleUndoButton(interaction: ButtonInteraction): Promise<
 
   await interaction.deferUpdate();
 
-  const result = await executeUndoAction(
+  const result = await runInScope(scope, () => executeUndoAction(
     buildActionContext(interaction, scope, getScopeConfig(scope)),
     { actionId }
-  );
+  ));
 
   if (!result.success) {
     await interaction.followUp(failReply(result.error, interaction));

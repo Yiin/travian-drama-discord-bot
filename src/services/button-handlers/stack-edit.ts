@@ -24,6 +24,7 @@ import { checkPermission } from "../../actions/permissions";
 import { executeDeleteDefAction, executeMoveAction, executeUpdateDefAction } from "../../actions";
 import { stackChoiceLabel } from "../../utils/choices";
 import { resolveScope, Scope } from "../../config/scope";
+import { runInScope } from "../../actions/queue";
 
 // Button IDs (prefixes - actual IDs carry the stable request id, like "stack_up:41")
 export const STACK_UP_PREFIX = "stack_up";
@@ -182,7 +183,7 @@ async function moveByOffset(interaction: ButtonInteraction, offset: -1 | 1): Pro
   await interaction.deferUpdate();
 
   const context = buildActionContext(interaction, scope, getScopeConfig(scope));
-  const result = await executeMoveAction(context, { requestId, toPosition: target });
+  const result = await runInScope(context.scope, () => executeMoveAction(context, { requestId, toPosition: target }));
   if (!result.success) {
     await interaction.followUp(failReply(result.error, interaction));
     return;
@@ -280,7 +281,7 @@ export async function handleStackEditModal(
   await interaction.deferUpdate();
 
   const context = buildActionContext(interaction, scope, getScopeConfig(scope));
-  const result = await executeUpdateDefAction(context, { requestId, troopsNeeded, message });
+  const result = await runInScope(context.scope, () => executeUpdateDefAction(context, { requestId, troopsNeeded, message }));
   if (!result.success) {
     await interaction.followUp(failReply(result.error, interaction));
     return;
@@ -339,7 +340,7 @@ export async function handleStackConfirmDelete(
   await interaction.deferUpdate();
 
   const context = buildActionContext(interaction, scope, getScopeConfig(scope));
-  const result = await executeDeleteDefAction(context, { requestId });
+  const result = await runInScope(context.scope, () => executeDeleteDefAction(context, { requestId }));
   if (!result.success) {
     await interaction.followUp(failReply(result.error, interaction));
     return;

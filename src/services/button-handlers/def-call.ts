@@ -38,6 +38,7 @@ import { confirmationEdit, asConfirm, channelUrl } from "../../actions/messages"
 import { buildActionContext } from "../../actions/context";
 import { checkPermission } from "../../actions/permissions";
 import { resolveScope } from "../../config/scope";
+import { runInScope } from "../../actions/queue";
 
 export {
   DEFCALL_REQUEST_BUTTON_ID,
@@ -154,10 +155,10 @@ export async function handleDefCallRequestModal(
     return;
   }
 
-  const result = await executeDefCallRequestAction(
+  const result = await runInScope(scope, () => executeDefCallRequestAction(
     buildActionContext(interaction, scope, config),
     { coords, landing, comment, troopsNeeded }
-  );
+  ));
 
   if (!result.success) {
     await interaction.editReply(failEdit(result.error, interaction));
@@ -284,10 +285,10 @@ export async function handleDefCallSentModal(
   const config = getScopeConfig(scope);
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const result = await executeDefCallSentAction(
+  const result = await runInScope(scope, () => executeDefCallSentAction(
     buildActionContext(interaction, scope, config),
     { requestId: requestData.requestId, troops, creditUserId: sentBy?.id }
-  );
+  ));
 
   if (!result.success) {
     await interaction.editReply(failEdit(result.error, interaction));
@@ -384,10 +385,10 @@ export async function handleDefCallEditModal(
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const result = await executeDefCallEditAction(
+  const result = await runInScope(scope, () => executeDefCallEditAction(
     buildActionContext(interaction, scope, getScopeConfig(scope)),
     { requestId: requestData.requestId, troops, creditUserId: member?.id }
-  );
+  ));
 
   if (!result.success) {
     await interaction.editReply(failEdit(result.error, interaction));
@@ -424,7 +425,7 @@ export async function handleDefCallCloseButton(
   const config = getScopeConfig(scope);
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const result = await executeDefCallCloseAction(
+  const result = await runInScope(scope, () => executeDefCallCloseAction(
     buildActionContext(interaction, scope, config),
     { requestId: requestData.requestId },
     {
@@ -435,7 +436,7 @@ export async function handleDefCallCloseButton(
         );
       },
     }
-  );
+  ));
 
   if (!result.success) {
     try {

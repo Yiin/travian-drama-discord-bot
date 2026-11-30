@@ -125,22 +125,22 @@ export const stackCommand: Command = {
     switch (interaction.options.getSubcommand()) {
       case "request": {
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeStackAction(context, {
+        const result = await runInScope(context.scope, () => executeStackAction(context, {
           coords: interaction.options.getString("coords", true),
           troopsNeeded: interaction.options.getInteger("troops", true),
           message: interaction.options.getString("note") ?? "",
-        });
+        }));
         await reply(interaction, result, panelUrl());
         return;
       }
       case "sent": {
         const creditUser = interaction.options.getUser("for") ?? interaction.user;
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeSentAction(context, {
+        const result = await runInScope(context.scope, () => executeSentAction(context, {
           target: interaction.options.getString("target", true),
           troops: interaction.options.getInteger("troops", true),
           creditUserId: creditUser.id,
-        });
+        }));
         await reply(interaction, result, panelUrl());
         return;
       }
@@ -161,24 +161,24 @@ export const stackCommand: Command = {
         }
 
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeUpdateDefAction(context, { requestId, troopsSent, troopsNeeded, message: note });
+        const result = await runInScope(context.scope, () => executeUpdateDefAction(context, { requestId, troopsSent, troopsNeeded, message: note }));
         await reply(interaction, result, panelUrl());
         return;
       }
       case "remove": {
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeDeleteDefAction(context, {
+        const result = await runInScope(context.scope, () => executeDeleteDefAction(context, {
           requestId: interaction.options.getInteger("id", true),
-        });
+        }));
         await reply(interaction, result, panelUrl());
         return;
       }
       case "move": {
         await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-        const result = await executeMoveAction(context, {
+        const result = await runInScope(context.scope, () => executeMoveAction(context, {
           requestId: interaction.options.getInteger("id", true),
           toPosition: interaction.options.getInteger("position", true),
-        });
+        }));
         await reply(interaction, result, panelUrl());
         return;
       }

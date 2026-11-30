@@ -292,13 +292,13 @@ async function handleRequest(interaction: ChatInputCommandInteraction): Promise<
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
   // 4. Execute action
-  const result = await executePushRequestAction(
+  const result = await runInScope(validation.scope, () => executePushRequestAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       coords: coordsInput,
       resourcesNeeded,
     }
-  );
+  ));
 
   // 5. Handle response
   if (!result.success) {
@@ -342,14 +342,14 @@ async function handleSent(interaction: ChatInputCommandInteraction): Promise<voi
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
   // 5. Execute action
-  const result = await executePushSentAction(
+  const result = await runInScope(validation.scope, () => executePushSentAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       target: requestData.requestId.toString(),
       resources,
       creditUserId: creditUser?.id,
     }
-  );
+  ));
 
   // 6. Handle response
   if (!result.success) {
@@ -376,7 +376,7 @@ async function handleClose(interaction: ChatInputCommandInteraction): Promise<vo
   }
 
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-  const result = await executePushCloseAction(
+  const result = await runInScope(validation.scope, () => executePushCloseAction(
     buildActionContext(interaction, validation.scope, validation.config),
     { requestId: requestData.requestId },
     {
@@ -386,7 +386,7 @@ async function handleClose(interaction: ChatInputCommandInteraction): Promise<vo
         );
       },
     }
-  );
+  ));
   if (!result.success) {
     await interaction.editReply(failEdit(result.error, interaction));
   }
@@ -415,12 +415,12 @@ async function handleDelete(interaction: ChatInputCommandInteraction): Promise<v
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
   // 4. Execute action
-  const result = await executePushDeleteAction(
+  const result = await runInScope(validation.scope, () => executePushDeleteAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       requestId: requestData.requestId,
     }
-  );
+  ));
 
   // 5. Handle response
   if (!result.success) {
@@ -461,13 +461,13 @@ async function handleEdit(interaction: ChatInputCommandInteraction): Promise<voi
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
   // 5. Execute action
-  const result = await executePushEditAction(
+  const result = await runInScope(validation.scope, () => executePushEditAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       requestId: requestData.requestId,
       resourcesNeeded,
     }
-  );
+  ));
 
   // 6. Handle response
   if (!result.success) {
@@ -507,14 +507,14 @@ async function handleContributorEdit(interaction: ChatInputCommandInteraction): 
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
   // 5. Execute action
-  const result = await executePushEditContributionAction(
+  const result = await runInScope(validation.scope, () => executePushEditContributionAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       requestId: requestData.requestId,
       accountName: playerName,
       newAmount,
     }
-  );
+  ));
 
   // 6. Handle response
   if (!result.success) {
@@ -554,14 +554,14 @@ async function handleContributorTransfer(interaction: ChatInputCommandInteractio
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
   // 5. Execute action
-  const result = await executePushTransferAction(
+  const result = await runInScope(validation.scope, () => executePushTransferAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       requestId: requestData.requestId,
       fromAccount,
       toAccount,
     }
-  );
+  ));
 
   // 6. Handle response
   if (!result.success) {

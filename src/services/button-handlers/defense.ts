@@ -26,6 +26,7 @@ import { confirmationEdit, asConfirm, channelUrl } from "../../actions/messages"
 import { buildActionContext } from "../../actions/context";
 import { checkPermission } from "../../actions/permissions";
 import { resolveScope } from "../../config/scope";
+import { runInScope } from "../../actions/queue";
 
 // Defense button/modal IDs
 export const SENT_BUTTON_ID = "sent_troops_button";
@@ -188,14 +189,14 @@ export async function handleSentModal(
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   // 5. Execute action
-  const result = await executeSentAction(
+  const result = await runInScope(validation.scope, () => executeSentAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       target: requestId.toString(),
       troops,
       creditUserId,
     }
-  );
+  ));
 
   // 6. Handle response
   if (!result.success) {
@@ -312,14 +313,14 @@ export async function handleRequestDefModal(
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   // 5. Execute action
-  const result = await executeStackAction(
+  const result = await runInScope(validation.scope, () => executeStackAction(
     buildActionContext(interaction, validation.scope, validation.config),
     {
       coords: coordsInput,
       troopsNeeded,
       message,
     }
-  );
+  ));
 
   // 6. Handle response
   if (!result.success) {

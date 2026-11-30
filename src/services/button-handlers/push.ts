@@ -29,6 +29,7 @@ export {
 import { buildActionContext } from "../../actions/context";
 import { checkPermission } from "../../actions/permissions";
 import { resolveScope, Scope } from "../../config/scope";
+import { runInScope } from "../../actions/queue";
 
 export const PUSH_SENT_MODAL_ID = "push_sent_modal";
 export const PUSH_EDIT_MODAL_ID = "push_edit_modal";
@@ -120,10 +121,10 @@ export async function handlePushSentModal(interaction: ModalSubmitInteraction): 
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const result = await executePushSentAction(
+  const result = await runInScope(ctx.scope, () => executePushSentAction(
     buildActionContext(interaction, ctx.scope, ctx.config),
     { target: ctx.requestId.toString(), resources, creditUserId: sentBy?.id }
-  );
+  ));
 
   if (!result.success) {
     await interaction.editReply(failEdit(result.error, interaction));
@@ -169,10 +170,10 @@ export async function handlePushEditModal(interaction: ModalSubmitInteraction): 
   }
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const result = await executePushEditAction(
+  const result = await runInScope(ctx.scope, () => executePushEditAction(
     buildActionContext(interaction, ctx.scope, ctx.config),
     { requestId: ctx.requestId, resourcesNeeded }
-  );
+  ));
   if (!result.success) {
     await interaction.editReply(failEdit(result.error, interaction));
     return;
@@ -187,7 +188,7 @@ export async function handlePushCloseButton(interaction: ButtonInteraction): Pro
   if (!ctx) return;
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const result = await executePushCloseAction(
+  const result = await runInScope(ctx.scope, () => executePushCloseAction(
     buildActionContext(interaction, ctx.scope, ctx.config),
     { requestId: ctx.requestId },
     {
@@ -197,7 +198,7 @@ export async function handlePushCloseButton(interaction: ButtonInteraction): Pro
         );
       },
     }
-  );
+  ));
   if (!result.success) {
     await interaction.editReply(failEdit(result.error, interaction));
   }

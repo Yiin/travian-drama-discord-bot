@@ -8,6 +8,7 @@ import { getLatestUndoableActionId } from "../services/action-history";
 import { getStackPanelUrl } from "../services/defense-message";
 import { guildCommand, requireScope } from "./shared";
 import { buildActionContext } from "../actions/context";
+import { runInScope } from "../actions/queue";
 
 export const undoCommand: Command = {
   topic: "info",
@@ -39,10 +40,10 @@ export const undoCommand: Command = {
 
     await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
 
-    const result = await executeUndoAction(
+    const result = await runInScope(scope, () => executeUndoAction(
       buildActionContext(interaction, scope, config),
       { actionId }
-    );
+    ));
 
     if (!result.success) {
       await interaction.editReply(failEdit(result.error, interaction));
