@@ -1,13 +1,42 @@
+import fs from "fs";
+import path from "path";
+import initSqlJs from "sql.js";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
-import { addConfed, getGuildConfig, getScopeConfig, setConfedSetting, setPermissionRoles, setServerKey } from "../config/guild-config";
+import { addConfed, getGuildConfig, setConfedSetting, setPermissionRoles, setServerKey } from "../config/guild-config";
 import { BOT_OWNER_IDS } from "../config/owners";
 import { addRequest as addDefCall, reportTroopsSent as reportDefCallTroops } from "../services/def-calls";
 import { addRequest as addStackRequest, getGuildDefenseData, reportTroopsSent as reportStackTroops } from "../services/defense-requests";
+import { getMapsDir, VillageData } from "../services/map-data";
+import { recordMapDownloadSuccess } from "../services/map-status";
 import { addSitter, setAccount } from "../services/player-accounts";
 import { addPushRequest, reportResourcesSent } from "../services/push-requests";
 import { addScoutRequest } from "../services/scout-requests";
-import { FakeMemberDirectory } from "./directory";
+import { FakeMember, FakeMemberDirectory } from "./directory";
 import { createFakeClient } from "./fake-discord";
+
+export const DEV_SERVER_KEY = "ts31.x3.europe";
+
+function mapId(x: number, y: number): number {
+  return (200 - y) * 401 + (x + 201);
+}
+
+/**
+ * Small offline map snapshot for `npm run web:dev`: covers every seeded request
+ * coordinate plus extra villages so lookup and request creation find real rows.
+ */
+export const DEV_VILLAGES: readonly VillageData[] = [
+  { targetMapId: mapId(12, -34), x: 12, y: -34, tribe: 3, villageId: 1001, playerId: 101, villageName: "Falcon Peak", playerName: "Kestrel", allianceId: 10, allianceName: "DRAMA", population: 940 },
+  { targetMapId: mapId(2, 2), x: 2, y: 2, tribe: 3, villageId: 1002, playerId: 101, villageName: "Capital", playerName: "Kestrel", allianceId: 10, allianceName: "DRAMA", population: 1480 },
+  { targetMapId: mapId(10, 20), x: 10, y: 20, tribe: 3, villageId: 1003, playerId: 101, villageName: "South Outpost", playerName: "Kestrel", allianceId: 10, allianceName: "DRAMA", population: 640 },
+  { targetMapId: mapId(-3, 57), x: -3, y: 57, tribe: 1, villageId: 2001, playerId: 102, villageName: "Thornwall", playerName: "Ivy", allianceId: 10, allianceName: "DRAMA", population: 1120 },
+  { targetMapId: mapId(14, -30), x: 14, y: -30, tribe: 1, villageId: 2002, playerId: 102, villageName: "Bramble Keep", playerName: "Ivy", allianceId: 10, allianceName: "DRAMA", population: 1350 },
+  { targetMapId: mapId(-15, 25), x: -15, y: 25, tribe: 1, villageId: 2003, playerId: 102, villageName: "West Gate", playerName: "Ivy", allianceId: 10, allianceName: "DRAMA", population: 790 },
+  { targetMapId: mapId(88, 2), x: 88, y: 2, tribe: 2, villageId: 3001, playerId: 103, villageName: "Ironhold", playerName: "Bram", allianceId: 10, allianceName: "DRAMA", population: 860 },
+  { targetMapId: mapId(-5, 60), x: -5, y: 60, tribe: 2, villageId: 3002, playerId: 103, villageName: "Northwatch", playerName: "Bram", allianceId: 10, allianceName: "DRAMA", population: 720 },
+  { targetMapId: mapId(101, -88), x: 101, y: -88, tribe: 2, villageId: 4001, playerId: 201, villageName: "Hammer Forge", playerName: "Valkyrie", allianceId: 20, allianceName: "FOE", population: 1210 },
+  { targetMapId: mapId(30, -40), x: 30, y: -40, tribe: 2, villageId: 4002, playerId: 201, villageName: "Red Bastion", playerName: "Valkyrie", allianceId: 20, allianceName: "FOE", population: 980 },
+  { targetMapId: mapId(0, 0), x: 0, y: 0, tribe: 5, villageId: 5001, playerId: 1, villageName: "World Wonder", playerName: "Natars", allianceId: 0, allianceName: "", population: 500 },
+];
 
 /**
  * One seeded world for tests and `npm run web:dev`: a set-up guild with a
@@ -37,9 +66,42 @@ export const DEV = {
   },
 } as const;
 
+const DEV_GUILD_MEMBERS: readonly FakeMember[] = [
+  { userId: DEV.users.plain, username: "plain", hiddenChannels: [DEV.channels.confedCategory] },
+  { userId: DEV.users.requester, username: "requester", roleIds: [DEV.roles.request] },
+  { userId: DEV.users.manager, username: "manager", roleIds: [DEV.roles.request, DEV.roles.manage] },
+  { userId: DEV.users.admin, username: "admin", permissions: PermissionFlagsBits.Administrator },
+  { userId: DEV.users.owner, username: "owner", owner: true },
+  { userId: DEV.users.manageChannels, username: "channels", permissions: PermissionFlagsBits.ManageChannels },
+  { userId: DEV.users.manageGuild, username: "guildmod", permissions: PermissionFlagsBits.ManageGuild },
+  { userId: DEV.users.botOwner, username: "botowner", hiddenChannels: [DEV.channels.confedCategory] },
+];
+
+const DEV_OTHER_GUILD_MEMBERS: readonly FakeMember[] = [
+  { userId: DEV.users.admin, username: "admin", owner: true },
+];
+
+function seedCachedMembers(client: ReturnType<typeof createFakeClient>, guildId: string, members: readonly FakeMember[]): void {
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return;
+  const manager = guild.members as unknown as { _add(data: unknown): unknown };
+  const joinedAt = new Date().toISOString();
+  for (const m of members) {
+    const username = m.username ?? `user${m.userId}`;
+    manager._add({
+      user: { id: m.userId, username, global_name: null, discriminator: "0", avatar: null },
+      nick: null,
+      roles: m.roleIds ?? [],
+      joined_at: joinedAt,
+      deaf: false,
+      mute: false,
+    });
+  }
+}
+
 export function createDevClient() {
   const c = DEV.channels;
-  return createFakeClient([
+  const client = createFakeClient([
     {
       id: DEV.guild,
       name: "Drama Dev",
@@ -59,22 +121,17 @@ export function createDevClient() {
     },
     { id: DEV.otherGuild, name: "Other Server", ownerId: DEV.users.admin },
   ]);
+  seedCachedMembers(client, DEV.guild, DEV_GUILD_MEMBERS);
+  seedCachedMembers(client, DEV.otherGuild, DEV_OTHER_GUILD_MEMBERS);
+  return client;
 }
 
 /** Members of the dev guild. The plain member cannot see the confed category. */
 export function createDevDirectory(): FakeMemberDirectory {
-  const u = DEV.users;
-  const hidden = [DEV.channels.confedCategory];
-  return new FakeMemberDirectory()
-    .add(DEV.guild, { userId: u.plain, username: "plain", hiddenChannels: hidden })
-    .add(DEV.guild, { userId: u.requester, username: "requester", roleIds: [DEV.roles.request] })
-    .add(DEV.guild, { userId: u.manager, username: "manager", roleIds: [DEV.roles.request, DEV.roles.manage] })
-    .add(DEV.guild, { userId: u.admin, username: "admin", permissions: PermissionFlagsBits.Administrator })
-    .add(DEV.guild, { userId: u.owner, username: "owner", owner: true })
-    .add(DEV.guild, { userId: u.manageChannels, username: "channels", permissions: PermissionFlagsBits.ManageChannels })
-    .add(DEV.guild, { userId: u.manageGuild, username: "guildmod", permissions: PermissionFlagsBits.ManageGuild })
-    .add(DEV.guild, { userId: u.botOwner, username: "botowner", hiddenChannels: hidden })
-    .add(DEV.otherGuild, { userId: u.admin, username: "admin", owner: true });
+  const directory = new FakeMemberDirectory();
+  for (const m of DEV_GUILD_MEMBERS) directory.add(DEV.guild, m);
+  for (const m of DEV_OTHER_GUILD_MEMBERS) directory.add(DEV.otherGuild, m);
+  return directory;
 }
 
 /** Sets up the dev guild once: server key, the four main channels, a confed and both permission lists. */
@@ -82,7 +139,7 @@ export function seedDevData(): void {
   if (getGuildConfig(DEV.guild).serverKey) return;
   const c = DEV.channels;
   const main = { guildId: DEV.guild };
-  setServerKey(DEV.guild, "ts31.x3.europe");
+  setServerKey(DEV.guild, DEV_SERVER_KEY);
   setConfedSetting(main, "defenseChannelId", c.defense);
   setConfedSetting(main, "defCallsChannelId", c.defCalls);
   setConfedSetting(main, "pushChannelId", c.push);
@@ -91,6 +148,72 @@ export function seedDevData(): void {
   setConfedSetting({ guildId: DEV.guild, confedId: confed.id }, "defenseChannelId", c.confedDefense);
   setPermissionRoles(DEV.guild, "request", [DEV.roles.request]);
   setPermissionRoles(DEV.guild, "manage", [DEV.roles.manage]);
+}
+
+/**
+ * Seeds a small offline sql.js map snapshot into `getMapsDir()` so lookup and
+ * request actions succeed in `npm run web:dev` without downloading from Travian.
+ */
+export async function seedDevMap(
+  serverKey = DEV_SERVER_KEY,
+  villages: readonly VillageData[] = DEV_VILLAGES,
+): Promise<void> {
+  const mapsDir = getMapsDir();
+  fs.mkdirSync(mapsDir, { recursive: true });
+  const hash = serverKey.replace(/\./g, "_");
+  const dbPath = path.join(mapsDir, `${hash}.db`);
+  const metaPath = path.join(mapsDir, `${hash}.meta.json`);
+
+  if (!fs.existsSync(dbPath)) {
+    const SQL = await initSqlJs();
+    const db = new SQL.Database();
+    try {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS villages (
+          targetMapId INTEGER PRIMARY KEY,
+          x INTEGER NOT NULL,
+          y INTEGER NOT NULL,
+          tribe INTEGER,
+          villageId INTEGER,
+          playerId INTEGER,
+          villageName TEXT,
+          playerName TEXT,
+          allianceId INTEGER,
+          allianceName TEXT,
+          population INTEGER
+        )
+      `);
+      db.run("CREATE INDEX IF NOT EXISTS idx_coords ON villages (x, y)");
+      const stmt = db.prepare(`
+        INSERT OR REPLACE INTO villages
+        (targetMapId, x, y, tribe, villageId, playerId, villageName, playerName, allianceId, allianceName, population)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const v of villages) {
+        stmt.run([
+          v.targetMapId,
+          v.x,
+          v.y,
+          v.tribe,
+          v.villageId,
+          v.playerId,
+          v.villageName,
+          v.playerName,
+          v.allianceId,
+          v.allianceName,
+          v.population,
+        ]);
+      }
+      stmt.free();
+      fs.writeFileSync(dbPath, Buffer.from(db.export()));
+    } finally {
+      db.close();
+    }
+  }
+
+  // Keep the snapshot fresh on every dev boot so ensureMapData never tries to fetch over HTTPS.
+  fs.writeFileSync(metaPath, JSON.stringify({ lastUpdated: Date.now() }));
+  recordMapDownloadSuccess(serverKey);
 }
 
 /**
