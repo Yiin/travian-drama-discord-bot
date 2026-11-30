@@ -9,7 +9,11 @@
     "dev": "ts-node src/index.ts",
     "web:dev": "ts-node src/web/dev-server.ts",
     "migrate": "ts-node src/migrate-map-data.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "web:help": "ts-node src/web/build-help.ts",
+    "web:install": "npm --prefix web ci",
+    "web:build": "npm --prefix web run build",
+    "web:test": "npm --prefix web run typecheck && npm --prefix web test"
   },
   "keywords": [
     "discord",

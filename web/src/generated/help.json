@@ -1,0 +1,344 @@
+{
+  "topics": [
+    {
+      "id": "defense",
+      "label": "Defense",
+      "blurb": "Stack queue for long-term stacking, defense calls for incoming attacks.",
+      "commands": [
+        {
+          "name": "stack",
+          "summary": "Long-term stacking queue: ask for troops, report what you sent, reorder the queue",
+          "subcommands": [
+            {
+              "path": "stack request",
+              "description": "Add a village to the stacking queue"
+            },
+            {
+              "path": "stack sent",
+              "description": "Report troops you sent to a queue request"
+            },
+            {
+              "path": "stack edit",
+              "description": "Change a request, or open its editor when no field is given"
+            },
+            {
+              "path": "stack remove",
+              "description": "Remove a request from the queue"
+            },
+            {
+              "path": "stack move",
+              "description": "Move a request to another position in the queue"
+            },
+            {
+              "path": "stack list",
+              "description": "Re-post the queue panel"
+            }
+          ]
+        },
+        {
+          "name": "def",
+          "summary": "Defense calls: one thread per incoming attack, report troops inside it",
+          "subcommands": [
+            {
+              "path": "def request",
+              "description": "Open a defense thread for an incoming attack"
+            },
+            {
+              "path": "def sent",
+              "description": "Report troops you sent (use inside the defense thread)"
+            },
+            {
+              "path": "def edit",
+              "description": "Fix your reported troops in this defense thread (0 removes them)"
+            },
+            {
+              "path": "def close",
+              "description": "Close this defense call and archive the thread"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scouting",
+      "label": "Scouting",
+      "blurb": "Ask the scouts to check a village.",
+      "commands": [
+        {
+          "name": "scout",
+          "summary": "Ask the scouts to check a village, then post the report link",
+          "subcommands": [
+            {
+              "path": "scout request",
+              "description": "Ask the scouts to check a village"
+            },
+            {
+              "path": "scout result",
+              "description": "Post the in-game report link for an open scout request"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pushes",
+      "label": "Pushes",
+      "blurb": "Resource pushes, one thread per request.",
+      "commands": [
+        {
+          "name": "push",
+          "summary": "Resource pushes: one thread per request, report what you sent inside it",
+          "subcommands": [
+            {
+              "path": "push request",
+              "description": "Open a push thread for a village that needs resources"
+            },
+            {
+              "path": "push sent",
+              "description": "Report resources you sent (use inside the push thread)"
+            },
+            {
+              "path": "push close",
+              "description": "Close this push and archive the thread (requester or manager)"
+            },
+            {
+              "path": "push delete",
+              "description": "Delete this push and its thread for good (manager, no undo)"
+            },
+            {
+              "path": "push edit",
+              "description": "Change how many resources this push needs (use inside the thread)"
+            },
+            {
+              "path": "push stats leaderboard",
+              "description": "Show players ranked by total resources sent"
+            },
+            {
+              "path": "push stats player",
+              "description": "Show stats for a specific player"
+            },
+            {
+              "path": "push stats edit",
+              "description": "Edit a player's global stats"
+            },
+            {
+              "path": "push stats transfer",
+              "description": "Transfer all stats from one player to another"
+            },
+            {
+              "path": "push contributor edit",
+              "description": "Edit a contributor's amount (use in push channel)"
+            },
+            {
+              "path": "push contributor transfer",
+              "description": "Transfer contribution to another player (use in push channel)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "you",
+      "label": "You",
+      "blurb": "Your account link and sitter list.",
+      "commands": [
+        {
+          "name": "account",
+          "summary": "Link your Discord user to your in-game account",
+          "subcommands": [
+            {
+              "path": "account link",
+              "description": "Link an in-game account to yourself, or to another member"
+            },
+            {
+              "path": "account unlink",
+              "description": "Remove the link between a Discord user and an in-game account"
+            },
+            {
+              "path": "account rename",
+              "description": "Rename an in-game account everywhere it is stored (admin)"
+            },
+            {
+              "path": "account reminder",
+              "description": "Post the account-link reminder with Add / Not playing buttons here (admin)"
+            }
+          ]
+        },
+        {
+          "name": "sitter",
+          "summary": "Tell the bot which accounts you sit",
+          "subcommands": [
+            {
+              "path": "sitter set",
+              "description": "Mark yourself as a sitter for one or more players"
+            },
+            {
+              "path": "sitter del",
+              "description": "Stop being a sitter for one or more players"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "info",
+      "label": "Info",
+      "blurb": "Lookups, stats, undo.",
+      "commands": [
+        {
+          "name": "lookup",
+          "summary": "Look up a village by coordinates or a player by name",
+          "subcommands": [
+            {
+              "path": "lookup",
+              "description": "Look up a village by coordinates or a player by name"
+            }
+          ]
+        },
+        {
+          "name": "stats",
+          "summary": "Defense statistics: leaderboard, per user, per player, per village",
+          "subcommands": [
+            {
+              "path": "stats leaderboard",
+              "description": "Members ranked by troops sent"
+            },
+            {
+              "path": "stats me",
+              "description": "Your own troops sent, per village"
+            },
+            {
+              "path": "stats user",
+              "description": "Troops sent by one member"
+            },
+            {
+              "path": "stats player",
+              "description": "Defense collected by each village of a Travian player"
+            },
+            {
+              "path": "stats village",
+              "description": "Who sent defense to one village"
+            },
+            {
+              "path": "stats stacks",
+              "description": "Villages ranked by defense collected"
+            },
+            {
+              "path": "stats players",
+              "description": "Linked accounts with their Discord users and sitters"
+            },
+            {
+              "path": "stats add",
+              "description": "Add or subtract troops in the stats without a request (admin)"
+            },
+            {
+              "path": "stats reset",
+              "description": "Reset all defense stats here; inside a confed category, that confed's (admin)"
+            }
+          ]
+        },
+        {
+          "name": "undo",
+          "summary": "Undo your last action, or a specific one by id",
+          "subcommands": [
+            {
+              "path": "undo",
+              "description": "Undo your last action, or a specific one by id"
+            }
+          ]
+        },
+        {
+          "name": "help",
+          "summary": "This list",
+          "subcommands": [
+            {
+              "path": "help",
+              "description": "This list"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "label": "Admin",
+      "blurb": "Setup, permissions and reminders.",
+      "commands": [
+        {
+          "name": "setup",
+          "summary": "Pick the Travian server, channels, scout role and timezone",
+          "subcommands": [
+            {
+              "path": "setup server",
+              "description": "Pick the Travian game world the bot reads map data from"
+            },
+            {
+              "path": "setup channel",
+              "description": "Pick the channel for one feature"
+            },
+            {
+              "path": "setup timezone",
+              "description": "Timezone that typed landing times are in (the Travian server's timezone)"
+            },
+            {
+              "path": "setup scoutrole",
+              "description": "Role to mention on scout requests; leave empty to clear it"
+            },
+            {
+              "path": "setup show",
+              "description": "Show the current setup"
+            },
+            {
+              "path": "setup panel",
+              "description": "Open the setup panel; inside a confed's category, that confed's panel"
+            },
+            {
+              "path": "setup confed add",
+              "description": "Add a confed: commands in its category use its own channels"
+            },
+            {
+              "path": "setup confed remove",
+              "description": "Remove a confed; its category goes back to the main confed"
+            }
+          ]
+        },
+        {
+          "name": "reminder",
+          "summary": "Repeating reminders posted to a channel",
+          "subcommands": [
+            {
+              "path": "reminder add",
+              "description": "Add a new repeating reminder"
+            },
+            {
+              "path": "reminder list",
+              "description": "List all active reminders in this server"
+            },
+            {
+              "path": "reminder delete",
+              "description": "Delete a reminder by ID"
+            }
+          ]
+        },
+        {
+          "name": "permissions",
+          "summary": "Pick which roles can create requests and manage any request",
+          "subcommands": [
+            {
+              "path": "permissions add",
+              "description": "Give a role a permission (Administrator only)"
+            },
+            {
+              "path": "permissions remove",
+              "description": "Take a permission from a role (Administrator only)"
+            },
+            {
+              "path": "permissions show",
+              "description": "Show which roles have each permission"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

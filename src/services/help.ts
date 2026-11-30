@@ -26,27 +26,52 @@ interface SubcommandJson {
   options?: SubcommandJson[];
 }
 
-/** Every `/name sub` line for a command, from its registered options. */
-function commandLines(command: Command): string[] {
+/** Every subcommand path of a command (`stack sent`), with its description. A command with none gives itself. */
+function subcommands(command: Command): { path: string; description: string }[] {
   const json = command.data.toJSON();
   const options = (json.options ?? []) as SubcommandJson[];
   const groups = options.filter((o) => o.type === 2);
   const subs = options.filter((o) => o.type === 1);
 
   if (groups.length === 0 && subs.length === 0) {
-    return [`${cmd(json.name)} · ${command.summary ?? json.description}`];
+    return [{ path: json.name, description: command.summary ?? json.description }];
   }
 
-  const lines: string[] = [];
-  for (const sub of subs) {
-    lines.push(`${cmd(`${json.name} ${sub.name}`)} · ${sub.description}`);
-  }
+  const out = subs.map((sub) => ({ path: `${json.name} ${sub.name}`, description: sub.description }));
   for (const group of groups) {
     for (const sub of group.options ?? []) {
-      lines.push(`${cmd(`${json.name} ${group.name} ${sub.name}`)} · ${sub.description}`);
+      out.push({ path: `${json.name} ${group.name} ${sub.name}`, description: sub.description });
     }
   }
-  return lines;
+  return out;
+}
+
+/** Every `/name sub` line for a command, from its registered options. */
+function commandLines(command: Command): string[] {
+  return subcommands(command).map((s) => `${cmd(s.path)} · ${s.description}`);
+}
+
+/** The help content as data, for the web Help page (`web/src/generated/help.json`). */
+export interface HelpReference {
+  topics: {
+    id: HelpTopic;
+    label: string;
+    blurb: string;
+    commands: { name: string; summary: string; subcommands: { path: string; description: string }[] }[];
+  }[];
+}
+
+export function helpReference(commands: Collection<string, Command>): HelpReference {
+  return {
+    topics: HELP_TOPICS.map((t) => ({
+      ...t,
+      commands: commandsForTopic(commands, t.id).map((c) => ({
+        name: c.data.name,
+        summary: c.summary ?? c.data.description,
+        subcommands: subcommands(c),
+      })),
+    })).filter((t) => t.commands.length > 0),
+  };
 }
 
 export function commandsForTopic(commands: Collection<string, Command>, topic: HelpTopic): Command[] {
