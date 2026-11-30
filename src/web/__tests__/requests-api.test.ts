@@ -1,8 +1,17 @@
-import { mkdtempSync, mkdirSync } from "fs";
+import { mkdtempSync, mkdirSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { BaseInteraction, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// push-stats.ts fixes its file path at import, so point it at a temp dir before any import.
+const { statsDir, originalCwd } = vi.hoisted(() => {
+  const { mkdtempSync } = require("fs") as typeof import("fs");
+  const cwd = process.cwd();
+  const dir = mkdtempSync(require("path").join(require("os").tmpdir(), "drama-req-stats-"));
+  process.chdir(dir);
+  return { statsDir: dir, originalCwd: cwd };
+});
 
 // Map data and the Discord posts that must succeed for a create to stick.
 // Every other Discord edit fails at once on the fake client and is logged, on both surfaces alike.
@@ -62,8 +71,9 @@ import { executeUndoAction } from "../../actions/undo.action";
 import { executeUpdateDefAction } from "../../actions/updatedef.action";
 import { getScopeConfig } from "../../config/guild-config";
 import { closeDb } from "../../db";
+import * as defenseMessage from "../../services/defense-message";
 import { getGuildHistory } from "../../services/action-history";
-import { closeRequest, getGuildDefCalls, setLanded } from "../../services/def-calls";
+import { closeRequest, getGuildDefCalls, setLanded, updateChannelInfo } from "../../services/def-calls";
 import { getGuildDefenseData } from "../../services/defense-requests";
 import { setAccount } from "../../services/player-accounts";
 import { getGuildPushData } from "../../services/push-requests";
@@ -73,7 +83,6 @@ import { createWebApp } from "../app";
 import { createDevClient, createDevDirectory, DEV, seedDevData } from "../dev-fixtures";
 import { SESSION_COOKIE } from "../session";
 
-const originalCwd = process.cwd();
 const ORIGIN = "http://localhost";
 const MAIN = { guildId: DEV.guild };
 const S = `/api/g/${DEV.guild}/main`;
@@ -109,6 +118,7 @@ function discordContext(who: Who): ActionContext {
 /** A new data dir with the seeded guild and one linked account per member. */
 function freshWorld(): void {
   closeDb();
+  rmSync(join(statsDir, "data", "push-stats.json"), { force: true });
   const dir = mkdtempSync(join(tmpdir(), "drama-req-api-"));
   mkdirSync(join(dir, "data"));
   process.chdir(dir);
@@ -151,7 +161,9 @@ async function call(who: Who | null, method: string, path: string, body?: unknow
   const headers: Record<string, string> = { Origin: ORIGIN, "Content-Type": "application/json" };
   if (who) headers.Cookie = await signIn(who);
   const res = await app.request(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  return { status: res.status, json: await res.json() };
+  // Tests read ad-hoc fields from many response shapes, so the body is loosely typed.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return { status: res.status, json: (await res.json()) as any };
 }
 
 type Result = ActionSuccess | PlainActionResult;
@@ -557,6 +569,8 @@ const CASES: Case[] = [
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
+  // The fake client cannot post the stack panel, and the stack actions do not catch that.
+  vi.spyOn(defenseMessage, "updateGlobalMessage").mockResolvedValue(null);
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -677,6 +691,8 @@ describe("request reads", () => {
     await defCallBy("requester", "1|1")();
     await defCallBy("requester", "2|2")();
     await defCallBy("requester", "3|3")();
+    // The mocked thread post does not store its thread, so store it here.
+    updateChannelInfo(MAIN, 1, "500000000000000001", "500000000000000002");
     setLanded(MAIN, 2, true);
     closeRequest(MAIN, 3);
     const ids = async (status: string) =>
@@ -685,7 +701,7 @@ describe("request reads", () => {
     expect(await ids("landed")).toEqual([2]);
     expect(await ids("closed")).toEqual([3]);
     const detail = await call("plain", "GET", `${S}/def-calls/1`);
-    expect(detail.json).toMatchObject({ id: 1, status: "open", note: "WW", threadUrl: expect.stringContaining(DEV.guild) });
+    expect(detail.json).toMatchObject({ id: 1, status: "open", note: "WW", threadUrl: `https://discord.com/channels/${DEV.guild}/500000000000000001` });
     expect((await call("plain", "GET", `${S}/def-calls/9`)).status).toBe(404);
   });
 
