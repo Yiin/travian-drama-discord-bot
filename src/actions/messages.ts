@@ -178,6 +178,10 @@ export const errors = {
   roleNotListed: (permission: Permission, roleId: string) =>
     `⚠️ **<@&${roleId}> does not have \`${permission}\`.** See the lists with ${cmd("permissions show")}.`,
 
+  setupIncomplete: () => "⚠️ **Set the server and at least one channel first.**",
+
+  noScoutRole: () => "⚠️ **No scout role is set.** Pick one with the role option.",
+
   // `/reminder` kept its original wording.
   reminderBadStart: (time: string) =>
     `Invalid start time format: \`${time}\`. Use 24h format like \`10:00\` or \`09:30\`.`,
@@ -221,6 +225,9 @@ export const success = {
 
   /** `/account reminder` posts in the channel it ran in, so it names no channel. */
   accountReminderPostedHere: () => "✅ Reminder posted.",
+
+  adminAlreadyPinged: () => "✅ An admin was already pinged in the last 10 minutes. Give them a moment.",
+  adminPinged: () => "✅ Posted a note for the admins in this channel.",
 
   /** `/reminder add` kept its original wording. `nextFire` is a Unix time in seconds. */
   reminderCreated: (id: number, interval: string, from: string, to: string, nextFire: number) =>

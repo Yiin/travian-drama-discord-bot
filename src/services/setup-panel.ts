@@ -28,20 +28,22 @@ import { Confed, getConfed, getGuildConfig, getScopeConfig, GuildConfig, Permiss
 import { mainScope, resolveScope, Scope } from "../config/scope";
 import { ChannelKind, cmd, errors, SETUP_OPEN_BUTTON_ID, SETUP_PING_ADMIN_BUTTON_ID } from "../actions/messages";
 import {
-  applyChannel,
-  applyScoutRole,
-  applyServerKey,
-  applyTimezone,
   CHANNEL_FIELD,
   CHANNEL_KIND_LABEL,
+  CHANNEL_KINDS,
+  executePingAdminAction,
+  executeSetupChannelAction,
+  executeSetupFinishAction,
+  executeSetupScoutRoleAction,
+  executeSetupServerAction,
+  executeSetupTimezoneAction,
+  setupStatus,
 } from "../actions/setup.action";
 import { isAdmin } from "../utils/permissions";
 import { buildActionContext } from "../actions/context";
 import { buildPermissionSummary, describePermission, PERMISSION_LABEL } from "../actions/permissions";
 import { executePermissionChangeAction } from "../actions/permissions.action";
 import { v2 } from "./panel";
-import { updateGlobalMessage } from "./defense-message";
-import { refreshHubChannel } from "./def-calls-message";
 import { executeAccountReminderPostAction } from "../actions/account.action";
 import { runInScope } from "../actions/queue";
 import { getUnreachableSince } from "./map-status";
@@ -64,7 +66,6 @@ export const SETUP_PERMISSION_SELECT_PREFIX = "setup_permission:";
 export const SETUP_FINISH_BUTTON_ID = "setup_finish_button";
 export const SETUP_REMINDER_BUTTON_ID = "setup_reminder_button";
 
-const CHANNEL_KINDS: ChannelKind[] = ["defense", "defcalls", "scout", "push"];
 const PERMISSIONS: Permission[] = ["request", "manage"];
 
 /**
@@ -84,37 +85,8 @@ function scopeFromCustomId(guildId: string, customId: string, base: string): Sco
 
 // --- Status ---
 
-export interface SetupStatus {
-  server: boolean;
-  channels: Record<ChannelKind, boolean>;
-  channelCount: number;
-  timezone: boolean;
-  scoutRole: boolean;
-  /** Server plus at least one channel: enough to post the first panels. */
-  canFinish: boolean;
-  /** Every channel set. */
-  complete: boolean;
-}
-
-export function setupStatus(config: GuildConfig): SetupStatus {
-  const channels = {
-    defense: !!config.defenseChannelId,
-    defcalls: !!config.defCallsChannelId,
-    scout: !!config.scoutChannelId,
-    push: !!config.pushChannelId,
-  };
-  const channelCount = Object.values(channels).filter(Boolean).length;
-  const server = !!config.serverKey;
-  return {
-    server,
-    channels,
-    channelCount,
-    timezone: !!config.serverTimezone,
-    scoutRole: !!config.scoutRoleId,
-    canFinish: server && channelCount > 0,
-    complete: server && channelCount === CHANNEL_KINDS.length,
-  };
-}
+export { setupStatus };
+export type { SetupStatus } from "../actions/setup.action";
 
 /** `✅ Server set · ✅ 2 of 4 channels · ⬜ Timezone (defaults to UTC)` */
 export function buildSetupFooter(config: GuildConfig): string {
@@ -431,22 +403,8 @@ export async function postWelcomePanel(client: Client, guild: Guild): Promise<vo
   void client;
 }
 
-// --- Ping-admin throttle ---
-
-const PING_ADMIN_INTERVAL_MS = 10 * 60 * 1000;
-const lastAdminPing = new Map<string, number>();
-
-/** One admin ping per guild per 10 minutes. Returns true when this call may post. */
-export function shouldPingAdmin(guildId: string, now = Date.now()): boolean {
-  const last = lastAdminPing.get(guildId);
-  if (last !== undefined && now - last < PING_ADMIN_INTERVAL_MS) return false;
-  lastAdminPing.set(guildId, now);
-  return true;
-}
-
-export function resetAdminPingsForTests(): void {
-  lastAdminPing.clear();
-}
+// The ping throttle moved to the action; the panel test still imports it from here.
+export { resetAdminPingsForTests, shouldPingAdmin } from "../actions/setup.action";
 
 // --- Interaction handlers ---
 
@@ -467,6 +425,13 @@ async function requireSetupAdmin(interaction: AnyInteraction): Promise<string | 
     return null;
   }
   return interaction.guildId;
+}
+
+/** Guild ID, or null after telling the user this only works in a server. The action checks admin. */
+async function requireGuildId(interaction: AnyInteraction): Promise<string | null> {
+  if (interaction.guildId) return interaction.guildId;
+  await interaction.reply({ content: errors.guildOnly(), flags: MessageFlags.Ephemeral });
+  return null;
 }
 
 /** Re-render the panel that holds the component the user pressed. */
@@ -503,26 +468,12 @@ export async function handleSetupOpenButton(interaction: ButtonInteraction): Pro
 }
 
 export async function handleSetupPingAdminButton(interaction: ButtonInteraction): Promise<void> {
-  const guildId = interaction.guildId;
-  if (!guildId) {
-    await interaction.reply({ content: errors.guildOnly(), flags: MessageFlags.Ephemeral });
-    return;
-  }
-  if (!shouldPingAdmin(guildId)) {
-    await interaction.reply({
-      content: "✅ An admin was already pinged in the last 10 minutes. Give them a moment.",
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-  const channel = interaction.channel;
-  if (channel && channel.isSendable()) {
-    await channel.send({
-      content: `<@${interaction.user.id}> needs an admin to run ${cmd("setup panel")} before the bot can be used here.`,
-      allowedMentions: { users: [interaction.user.id] },
-    });
-  }
-  await interaction.reply({ content: "✅ Posted a note for the admins in this channel.", flags: MessageFlags.Ephemeral });
+  const guildId = await requireGuildId(interaction);
+  if (!guildId) return;
+  const scope = mainScope(guildId);
+  const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
+  const result = await runInScope(scope, () => executePingAdminAction(context, { channelId: interaction.channelId }));
+  await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
 }
 
 export async function handleSetupServerButton(interaction: ButtonInteraction): Promise<void> {
@@ -549,7 +500,7 @@ export async function handleSetupServerButton(interaction: ButtonInteraction): P
 }
 
 export async function handleSetupServerModal(interaction: ModalSubmitInteraction): Promise<void> {
-  const guildId = await requireSetupAdmin(interaction);
+  const guildId = await requireGuildId(interaction);
   if (!guildId) return;
   const value = interaction.fields.getTextInputValue(SETUP_SERVER_INPUT_ID);
 
@@ -557,17 +508,19 @@ export async function handleSetupServerModal(interaction: ModalSubmitInteraction
   if (interaction.isFromMessage()) await interaction.deferUpdate();
   else await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const result = await applyServerKey(guildId, value);
-  if (!result.ok) {
+  const scope = mainScope(guildId);
+  const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
+  const result = await runInScope(scope, () => executeSetupServerAction(context, { key: value }));
+  if (!result.success) {
     await interaction.followUp({ content: result.error, flags: MessageFlags.Ephemeral });
     return;
   }
-  await refreshPanel(interaction, mainScope(guildId));
-  await interaction.followUp({ content: result.text, flags: MessageFlags.Ephemeral });
+  await refreshPanel(interaction, scope);
+  await interaction.followUp({ content: result.confirmText, flags: MessageFlags.Ephemeral });
 }
 
 export async function handleSetupChannelSelect(interaction: ChannelSelectMenuInteraction): Promise<void> {
-  const guildId = await requireSetupAdmin(interaction);
+  const guildId = await requireGuildId(interaction);
   if (!guildId) return;
   const [kind, confedId] = interaction.customId.slice(SETUP_CHANNEL_SELECT_PREFIX.length).split(":") as [ChannelKind, string?];
   const scope: Scope = confedId ? { guildId, confedId } : mainScope(guildId);
@@ -576,8 +529,9 @@ export async function handleSetupChannelSelect(interaction: ChannelSelectMenuInt
     await interaction.reply({ content: errors.generic(), flags: MessageFlags.Ephemeral });
     return;
   }
-  const result = await applyChannel(interaction.client, scope, kind, channelId);
-  if (!result.ok) {
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () => executeSetupChannelAction(context, { kind, channelId }));
+  if (!result.success) {
     await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
     return;
   }
@@ -585,10 +539,15 @@ export async function handleSetupChannelSelect(interaction: ChannelSelectMenuInt
 }
 
 export async function handleSetupRoleSelect(interaction: RoleSelectMenuInteraction): Promise<void> {
-  const guildId = await requireSetupAdmin(interaction);
+  const guildId = await requireGuildId(interaction);
   if (!guildId) return;
   const scope = scopeFromCustomId(guildId, interaction.customId, SETUP_ROLE_SELECT_ID);
-  applyScoutRole(scope, interaction.values[0] ?? null);
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () => executeSetupScoutRoleAction(context, { roleId: interaction.values[0] ?? null }));
+  if (!result.success) {
+    await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
+    return;
+  }
   await refreshPanel(interaction, scope);
 }
 
@@ -638,15 +597,18 @@ export async function handleSetupTimezoneButton(interaction: ButtonInteraction):
 }
 
 export async function handleSetupTimezoneModal(interaction: ModalSubmitInteraction): Promise<void> {
-  const guildId = await requireSetupAdmin(interaction);
+  const guildId = await requireGuildId(interaction);
   if (!guildId) return;
-  const result = applyTimezone(guildId, interaction.fields.getTextInputValue(SETUP_TIMEZONE_INPUT_ID));
-  if (!result.ok) {
+  const scope = mainScope(guildId);
+  const context = buildActionContext(interaction, scope, getGuildConfig(guildId));
+  const value = interaction.fields.getTextInputValue(SETUP_TIMEZONE_INPUT_ID);
+  const result = await runInScope(scope, () => executeSetupTimezoneAction(context, { value }));
+  if (!result.success) {
     await interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
     return;
   }
-  await refreshPanel(interaction, mainScope(guildId));
-  await interaction.followUp({ content: result.text, flags: MessageFlags.Ephemeral });
+  await refreshPanel(interaction, scope);
+  await interaction.followUp({ content: result.confirmText, flags: MessageFlags.Ephemeral });
 }
 
 export async function handleSetupReminderButton(interaction: ButtonInteraction): Promise<void> {
@@ -671,46 +633,20 @@ export async function handleSetupReminderButton(interaction: ButtonInteraction):
 }
 
 export async function handleSetupFinishButton(interaction: ButtonInteraction): Promise<void> {
-  const guildId = await requireSetupAdmin(interaction);
+  const guildId = await requireGuildId(interaction);
   if (!guildId) return;
   const scope = scopeFromCustomId(guildId, interaction.customId, SETUP_FINISH_BUTTON_ID);
   const config = getScopeConfig(scope);
-  if (!setupStatus(config).canFinish) {
-    await interaction.reply({ content: "⚠️ **Set the server and at least one channel first.**", flags: MessageFlags.Ephemeral });
+  const context = buildActionContext(interaction, scope, config);
+  // Posting the panels takes several REST calls; answer within 3 s first.
+  await interaction.deferUpdate();
+  const result = await runInScope(scope, () => executeSetupFinishAction(context));
+  if (!result.success) {
+    await interaction.followUp({ content: result.error, flags: MessageFlags.Ephemeral });
     return;
   }
-  await interaction.deferUpdate();
-  await postInitialPanels(interaction.client, scope);
   await interaction.editReply(
     v2({ components: [buildSetupDonePanel(config, { scope })], allowedMentions: { parse: [] } }),
-  );
-}
-
-/** Fill the configured channels so none stays blank after setup. */
-export async function postInitialPanels(client: Client, scope: Scope): Promise<void> {
-  const config = getScopeConfig(scope);
-  if (config.defenseChannelId) {
-    await updateGlobalMessage(client, scope).catch((error) => console.error("[Setup] stack panel:", error));
-  }
-  if (config.defCallsChannelId) {
-    await refreshHubChannel(client, scope).catch((error) => console.error("[Setup] def-call hub:", error));
-  }
-  if (config.pushChannelId) {
-    await postHintIfEmpty(client, config.pushChannelId, `📦 Push requests appear here as threads. Start one with ${cmd("push request")}.`);
-  }
-  if (config.scoutChannelId) {
-    await postHintIfEmpty(client, config.scoutChannelId, `🔭 Scout requests appear here. Ask with ${cmd("scout request")}.`);
-  }
-}
-
-async function postHintIfEmpty(client: Client, channelId: string, content: string): Promise<void> {
-  const channel = (await client.channels.fetch(channelId).catch(() => null)) as TextChannel | null;
-  if (!channel) return;
-  const recent = await channel.messages.fetch({ limit: 20 }).catch(() => null);
-  if (recent?.some((m) => m.author.id === client.user?.id)) return;
-  const hint = new ContainerBuilder().setAccentColor(0x4e5058).addTextDisplayComponents(text(content));
-  await channel.send(v2({ components: [hint], allowedMentions: { parse: [] } })).catch((error) =>
-    console.error(`[Setup] hint in ${channelId}:`, error),
   );
 }
 

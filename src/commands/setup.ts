@@ -3,7 +3,6 @@ import {
   AutocompleteInteraction,
   ChannelType,
   MessageFlags,
-  PermissionFlagsBits,
 } from "discord.js";
 import { Command } from "../types";
 import { getGuildConfig, getAllConfiguredServers, getScopeConfig } from "../config/guild-config";
@@ -13,13 +12,16 @@ import { normalizeServerKey, isValidServerKey } from "../utils/server-key";
 import { filterChoices } from "../utils/choices";
 import { ChannelKind } from "../actions/messages";
 import {
-  applyAddConfed,
-  applyChannel,
-  applyRemoveConfed,
-  applyScoutRole,
-  applyServerKey,
-  applyTimezone,
+  executeConfedAddAction,
+  executeConfedRemoveAction,
+  executeSetupChannelAction,
+  executeSetupScoutRoleAction,
+  executeSetupServerAction,
+  executeSetupTimezoneAction,
 } from "../actions/setup.action";
+import { buildActionContext } from "../actions/context";
+import { COMMAND_DEFAULT_PERMISSIONS } from "../actions/permissions";
+import { runInScope } from "../actions/queue";
 import { buildSetupSummary, setupPanelPayload } from "../services/setup-panel";
 import { guildCommand, requireGuild } from "./shared";
 import { requireAdmin } from "../utils/permissions";
@@ -37,7 +39,7 @@ export const setupCommand: Command = {
   topic: "admin",
   summary: "Pick the Travian server, channels, scout role and timezone",
   data: guildCommand("setup", "Set up the bot: server, channels, scout role, timezone (admin)")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .setDefaultMemberPermissions(COMMAND_DEFAULT_PERMISSIONS.setup)
     .addSubcommand((sub) =>
       sub
         .setName("server")
@@ -159,9 +161,6 @@ export const setupCommand: Command = {
   async execute(interaction: ChatInputCommandInteraction): Promise<void> {
     const guildId = await requireGuild(interaction);
     if (!guildId) return;
-    // Same gate as the panel; default_member_permissions only hides the command
-    if (!(await requireAdmin(interaction))) return;
-
     if (interaction.options.getSubcommandGroup(false) === "confed") {
       if (interaction.options.getSubcommand() === "add") await handleConfedAdd(interaction, guildId);
       else await handleConfedRemove(interaction, guildId);
@@ -182,6 +181,8 @@ export const setupCommand: Command = {
         await handleScoutRole(interaction, guildId);
         return;
       case "show":
+        // Same gate as the panel; default_member_permissions only hides the command
+        if (!(await requireAdmin(interaction))) return;
         await interaction.reply({
           content: buildSetupSummary(guildId),
           flags: MessageFlags.Ephemeral,
@@ -189,6 +190,7 @@ export const setupCommand: Command = {
         });
         return;
       case "panel": {
+        if (!(await requireAdmin(interaction))) return;
         const scope = (await resolveScope(interaction)) ?? mainScope(guildId);
         await interaction.reply({ ...setupPanelPayload(scope), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
         return;
@@ -197,56 +199,61 @@ export const setupCommand: Command = {
   },
 };
 
-async function handleServer(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const raw = interaction.options.getString("value", true);
-  if (!isValidServerKey(normalizeServerKey(raw))) {
-    const invalid = await applyServerKey(guildId, raw); // returns the error without saving
-    await interaction.reply({ content: invalid.ok ? invalid.text : invalid.error, flags: MessageFlags.Ephemeral });
-    return;
-  }
+/** Context for a guild-wide setup step: it runs in the main scope. */
+function guildContext(interaction: ChatInputCommandInteraction, guildId: string) {
+  const scope = mainScope(guildId);
+  return { scope, context: buildActionContext(interaction, scope, getGuildConfig(guildId)) };
+}
 
-  await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-  const result = await applyServerKey(guildId, raw);
-  await interaction.editReply({ content: result.ok ? result.text : result.error });
+async function handleServer(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
+  const key = interaction.options.getString("value", true);
+  const { scope, context } = guildContext(interaction, guildId);
+  // A valid key downloads the map, which can take longer than 3 s; acknowledge first
+  const slow = isValidServerKey(normalizeServerKey(key));
+  if (slow) await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
+  const result = await runInScope(scope, () => executeSetupServerAction(context, { key }));
+  const content = result.success ? result.confirmText : result.error;
+  if (slow) await interaction.editReply({ content });
+  else await interaction.reply({ content, flags: MessageFlags.Ephemeral });
 }
 
 /** The channel's category decides which confed it is for. */
 async function handleChannel(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const type = interaction.options.getString("type", true) as ChannelKind;
+  const kind = interaction.options.getString("type", true) as ChannelKind;
   const channel = interaction.options.getChannel("value", true);
   const scope = await scopeOfChannel(interaction.client, guildId, channel.id);
-  const result = await applyChannel(interaction.client, scope, type, channel.id);
-  await interaction.reply({ content: result.ok ? result.text : result.error, flags: MessageFlags.Ephemeral });
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () => executeSetupChannelAction(context, { kind, channelId: channel.id }));
+  await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
 }
 
 async function handleTimezone(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const result = applyTimezone(guildId, interaction.options.getString("value", true));
-  await interaction.reply({ content: result.ok ? result.text : result.error, flags: MessageFlags.Ephemeral });
+  const value = interaction.options.getString("value", true);
+  const { scope, context } = guildContext(interaction, guildId);
+  const result = await runInScope(scope, () => executeSetupTimezoneAction(context, { value }));
+  await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
 }
 
 /** Sets the scout role of the confed whose category this runs in. */
 async function handleScoutRole(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const role = interaction.options.getRole("role");
+  const roleId = interaction.options.getRole("role")?.id ?? null;
   const scope: Scope = (await resolveScope(interaction)) ?? mainScope(guildId);
-
-  if (!role && !getScopeConfig(scope).scoutRoleId) {
-    await interaction.reply({ content: "⚠️ **No scout role is set.** Pick one with the role option.", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  const result = applyScoutRole(scope, role?.id ?? null);
-  await interaction.reply({ content: result.ok ? result.text : result.error, flags: MessageFlags.Ephemeral });
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const result = await runInScope(scope, () => executeSetupScoutRoleAction(context, { roleId }));
+  await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
 }
 
 async function handleConfedAdd(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
   const name = interaction.options.getString("name", true);
   const category = interaction.options.getChannel("category", true);
   await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-  const result = await applyAddConfed(interaction.client, guildId, name, category.id);
-  if (!result.ok) {
+  const { scope, context } = guildContext(interaction, guildId);
+  const result = await runInScope(scope, () => executeConfedAddAction(context, { name, categoryId: category.id }));
+  if (!result.success) {
     await interaction.editReply({ content: result.error });
     return;
   }
-  await interaction.editReply({ content: result.text });
+  await interaction.editReply({ content: result.confirmText });
   await interaction.followUp({
     ...setupPanelPayload({ guildId, confedId: result.confed.id }),
     flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
@@ -254,6 +261,8 @@ async function handleConfedAdd(interaction: ChatInputCommandInteraction, guildId
 }
 
 async function handleConfedRemove(interaction: ChatInputCommandInteraction, guildId: string): Promise<void> {
-  const result = applyRemoveConfed(guildId, interaction.options.getString("name", true));
-  await interaction.reply({ content: result.ok ? result.text : result.error, flags: MessageFlags.Ephemeral });
+  const confedId = interaction.options.getString("name", true);
+  const { scope, context } = guildContext(interaction, guildId);
+  const result = await runInScope(scope, () => executeConfedRemoveAction(context, { confedId }));
+  await interaction.reply({ content: result.success ? result.confirmText : result.error, flags: MessageFlags.Ephemeral });
 }
