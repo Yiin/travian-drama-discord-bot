@@ -119,11 +119,11 @@ const COLUMNS = (users: Leaderboard["users"]): ColumnDef<Row, any>[] => [
 
 export function DailyChart({ contributions, error, timeZone, userId }: { contributions?: Contributions; error: unknown; timeZone?: string; userId?: string }) {
   if (error) return <ErrorState error={error} />;
-  if (!contributions) return <Skeleton className="h-[220px]" />;
+  if (!contributions) return <Skeleton className="h-[320px]" />;
   const rows = userId ? contributions.contributions.filter((c) => c.userId === userId) : contributions.contributions;
   const points = dailyTotals(rows, timeZone);
-  if (points.length === 0) return <EmptyState icon={BarChart3} title="No reports with a date yet" className="h-[220px] justify-center" />;
-  return <TrendChart points={points} label="Troops per day" formatValue={formatTroops} formatTick={dayTick} formatAt={dayFull} />;
+  if (points.length === 0) return <EmptyState icon={BarChart3} title="No reports with a date yet" className="h-[320px] justify-center" />;
+  return <TrendChart points={points} label="Troops per day" formatValue={formatTroops} formatTick={dayTick} formatAt={dayFull} height={320} />;
 }
 
 function lastDays(data: Contributions, days: number): number {

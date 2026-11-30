@@ -387,7 +387,7 @@ function PostReminderButton({ scope }: { scope: ScopeValue }) {
               {setup.data ? (
                 <ChannelSelect id="reminder-channel" channels={setup.data.textChannels} categories={setup.data.categories} value={chosen} onChange={setChannel} />
               ) : setup.error ? (
-                <p className="text-sm text-muted-foreground">The channel list needs Manage Server. The bot posts in the channel it used last time.</p>
+                <p className="text-sm text-muted-foreground">The channel list needs Administrator, or both Manage Server and Manage Channels. The bot posts in the channel it used last time.</p>
               ) : (
                 <Skeleton className="h-10" />
               )}

@@ -66,7 +66,7 @@ export function RemindersPage() {
       />
       {forbidden ? (
         <EmptyState icon={Lock} title="Reminders are for server admins">
-          You need Manage Server, or a bot admin role, to see and change reminders.
+          You need Administrator, or both Manage Server and Manage Channels, to see and change reminders.
         </EmptyState>
       ) : error ? (
         <ErrorState error={error} onRetry={() => void refetch()} />
@@ -230,8 +230,8 @@ function AddReminderDialog({ scope, open, onOpenChange, timeZone }: { scope: Sco
               <Skeleton className="h-10" />
             )}
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="grid gap-1.5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="col-span-2 grid gap-1.5 sm:col-span-1">
               <Label htmlFor="reminder-every">Every (min)</Label>
               <Input id="reminder-every" value={every} onChange={(e) => setEvery(e.target.value)} inputMode="numeric" list="reminder-every-list" aria-invalid={!everyOk} required />
               <datalist id="reminder-every-list">

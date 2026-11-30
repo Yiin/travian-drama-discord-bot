@@ -35,7 +35,7 @@ export function SetupPage() {
       {forbidden ? (
         <div className="grid gap-4">
           <EmptyState icon={Lock} title="Setup is for server admins">
-            You need Manage Channels or Manage Server to change the game server, channels and confeds.
+            You need Administrator, or both Manage Server and Manage Channels, to change the game server, channels and confeds.
           </EmptyState>
           {permissions.data ? <PermissionsCard scope={scope} data={permissions.data} roles={[]} canEdit={false} /> : null}
         </div>

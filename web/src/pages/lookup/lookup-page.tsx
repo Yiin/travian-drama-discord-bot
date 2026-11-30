@@ -231,7 +231,7 @@ function PlayerCard({ scope, id, server, onClose }: { scope: ScopeValue; id: num
               <StatTile label="Villages" value={formatTroops(data.player.villageCount)} className="shadow-none" />
               <StatTile label="Tribe" value={data.player.tribe ?? "Unknown"} className="shadow-none" />
               <StatTile
-                label="Change over the history"
+                label={points.length > 1 ? `Change in ${points.length} days` : "Change"}
                 value={
                   <span className={cn("inline-flex items-center gap-1", change > 0 && "text-success", change < 0 && "text-danger")}>
                     {change > 0 ? <TrendingUp className="size-4" /> : change < 0 ? <TrendingDown className="size-4" /> : null}
