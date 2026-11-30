@@ -110,7 +110,7 @@ function columns(scope: ScopeValue, timeZone?: string): ColumnDef<Reminder, any>
       cell: ({ row }) => (
         <span className="grid">
           <span className="tabular-nums">{windowText(row.original, timeZone)}</span>
-          {timeZone && timeZone !== "UTC" ? <span className="text-xs text-muted-foreground tabular-nums">{row.original.fromTime} to {row.original.toTime} UTC</span> : null}
+          {windowText(row.original, timeZone) !== `${row.original.fromTime} to ${row.original.toTime}` ? <span className="text-xs text-muted-foreground tabular-nums">{row.original.fromTime} to {row.original.toTime} UTC</span> : null}
         </span>
       ),
     },

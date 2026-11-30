@@ -37,7 +37,7 @@ export function MemberTab({ scope, timeZone, userId, onUser }: { scope: ScopeVal
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid min-w-0 flex-1 gap-1.5 sm:max-w-sm">
           <Label htmlFor="stats-member">Member</Label>
-          <MemberPicker id="stats-member" value={userId ? option : null} onChange={(m) => onUser(m?.id)} placeholder="You. Search to see another member" />
+          <MemberPicker id="stats-member" value={userId ? option : null} onChange={(m) => onUser(m?.id)} placeholder="You. Search members" />
         </div>
         {userId ? (
           <Button size="sm" variant="ghost" onClick={() => onUser(undefined)}>
@@ -79,7 +79,7 @@ export function MemberTab({ scope, timeZone, userId, onUser }: { scope: ScopeVal
                 initialSort={[{ id: "troops", desc: true }]}
                 filterPlaceholder="Filter villages"
               />
-              <Card className="self-start">
+              <Card className="self-start max-lg:order-first">
                 <CardHeader>
                   <CardTitle>Troops per day</CardTitle>
                 </CardHeader>
