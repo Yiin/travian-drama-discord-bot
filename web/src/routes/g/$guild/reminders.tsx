@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "@/components/page-stub";
+import { RemindersPage } from "@/pages/reminders/reminders-page";
 
-// shortcut: placeholder until the page lane fills this file.
+/** Reminders (design "UX outline", admins): repeating channel messages. */
 export const Route = createFileRoute("/g/$guild/reminders")({
-  component: () => <PageStub page="reminders" description="Messages the bot posts on a schedule." />,
+  component: RemindersPage,
 });
