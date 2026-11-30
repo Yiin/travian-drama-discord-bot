@@ -203,14 +203,15 @@ describe("rollback window", () => {
     const players = mod.exportLegacy("player-accounts.json");
 
     const { exportJson } = await import("../export-json");
-    expect(exportJson()).toEqual(mod.LEGACY_STORES.map((s) => s.file));
+    const written = exportJson();
+    expect(written).toEqual(mod.LEGACY_STORES.filter((s) => !s.exportFiles).map((s) => s.file));
     expect(JSON.parse(readFileSync(dataFile("guilds.json"), "utf-8"))).toEqual(guilds);
     expect(JSON.parse(readFileSync(dataFile("player-accounts.json"), "utf-8"))).toEqual(players);
     // A second export would overwrite files that are now the newest truth
     expect(() => exportJson()).toThrow(/data\/guilds\.json, data\/player-accounts\.json/);
 
     mod = await restart();
-    expect(mod.runMigrations().imported).toHaveLength(mod.LEGACY_STORES.length);
+    expect(mod.runMigrations().imported).toHaveLength(written.length);
     expect(mod.exportLegacy("guilds.json")).toEqual(guilds);
     expect(mod.exportLegacy("player-accounts.json")).toEqual(players);
   });

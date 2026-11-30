@@ -1,0 +1,40 @@
+{
+  "1102334455667788990": {
+    "contributions": [
+      {
+        "accountName": "Alpha",
+        "x": 10,
+        "y": -20,
+        "resources": 500000,
+        "timestamp": 1766000000000
+      },
+      {
+        "accountName": "Bravo Ünïcödé",
+        "x": 10,
+        "y": -20,
+        "resources": 250000,
+        "timestamp": 1766003600000
+      },
+      {
+        "accountName": "Alpha",
+        "x": 0,
+        "y": 0,
+        "resources": -50000,
+        "timestamp": 1766007200000
+      }
+    ],
+    "lastReset": 1765900000000
+  },
+  "1102334455667788990:c1": {
+    "contributions": [
+      {
+        "accountName": "Solo",
+        "x": 3,
+        "y": 4,
+        "resources": 120000,
+        "timestamp": 1766010800000
+      }
+    ],
+    "lastReset": 1765950000000
+  }
+}

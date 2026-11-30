@@ -1,0 +1,19 @@
+{
+  "serverKey": "finals",
+  "snapshots": [
+    {
+      "date": "2026-11-30",
+      "timestamp": 1796000000000,
+      "players": [
+        {
+          "playerId": 501,
+          "playerName": "Champion",
+          "allianceId": 1,
+          "allianceName": "WIN",
+          "population": 35000,
+          "villageCount": 30
+        }
+      ]
+    }
+  ]
+}

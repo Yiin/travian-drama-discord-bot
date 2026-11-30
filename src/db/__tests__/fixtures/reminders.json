@@ -1,0 +1,28 @@
+{
+  "nextId": 5,
+  "reminders": [
+    {
+      "id": 1,
+      "guildId": "1102334455667788990",
+      "channelId": "1102334455667789001",
+      "creatorId": "2102334455667788001",
+      "text": "Send daily crop push!",
+      "intervalMinutes": 60,
+      "fromTime": "08:00",
+      "toTime": "22:00",
+      "createdAt": 1766000000000,
+      "lastFiredAt": 1766003600000
+    },
+    {
+      "id": 4,
+      "guildId": "1202334455667788990",
+      "channelId": "1202334455667789001",
+      "creatorId": "2202334455667788001",
+      "text": "Night watch check ⚔️",
+      "intervalMinutes": 120,
+      "fromTime": "22:00",
+      "toTime": "06:00",
+      "createdAt": 1766007200000
+    }
+  ]
+}

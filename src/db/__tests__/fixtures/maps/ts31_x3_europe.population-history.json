@@ -1,0 +1,41 @@
+{
+  "serverKey": "ts31.x3.europe",
+  "snapshots": [
+    {
+      "date": "2026-11-30",
+      "timestamp": 1796000000000,
+      "players": [
+        {
+          "playerId": 101,
+          "playerName": "Alpha",
+          "allianceId": 10,
+          "allianceName": "DRAMA",
+          "population": 12450,
+          "villageCount": 14
+        },
+        {
+          "playerId": 102,
+          "playerName": "Bravo Ünïcödé",
+          "allianceId": 10,
+          "allianceName": "DRAMA",
+          "population": 9800,
+          "villageCount": 11
+        }
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "timestamp": 1795913600000,
+      "players": [
+        {
+          "playerId": 101,
+          "playerName": "Alpha",
+          "allianceId": 10,
+          "allianceName": "DRAMA",
+          "population": 12100,
+          "villageCount": 14
+        }
+      ]
+    }
+  ]
+}

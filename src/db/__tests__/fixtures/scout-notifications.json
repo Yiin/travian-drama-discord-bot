@@ -1,0 +1,32 @@
+[
+  {
+    "messageId": "1400000000000000001",
+    "channelId": "1102334455667789002",
+    "guildId": "1102334455667788990",
+    "requesterId": "2102334455667788001",
+    "goingUserId": "2102334455667788002",
+    "goingUserName": "Bravo",
+    "coords": { "x": -15, "y": 42 },
+    "arrivalTimestamp": 1766100000
+  },
+  {
+    "messageId": "1400000000000000001",
+    "channelId": "1102334455667789002",
+    "guildId": "1102334455667788990",
+    "requesterId": "2102334455667788001",
+    "goingUserId": "2102334455667788003",
+    "goingUserName": "Charlie",
+    "coords": { "x": -15, "y": 42 },
+    "arrivalTimestamp": 1766103600
+  },
+  {
+    "messageId": "1400000000000000002",
+    "channelId": "1202334455667789002",
+    "guildId": "1202334455667788990",
+    "requesterId": "2202334455667788001",
+    "goingUserId": "2202334455667788002",
+    "goingUserName": "Delta",
+    "coords": { "x": 8, "y": -9 },
+    "arrivalTimestamp": 1766200000
+  }
+]
