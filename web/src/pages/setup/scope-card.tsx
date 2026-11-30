@@ -129,11 +129,7 @@ export function ScopeCard({ scope, view, data, removable }: { scope: ScopeValue;
             variant={status.canFinish ? "primary" : "secondary"}
             disabled={!status.canFinish || busy !== null}
             onClick={() =>
-              void send("finish", async () => {
-                const result = await apiSend("POST", `${base}/setup/finish`);
-                // shortcut: the finish action answers with empty text (bead filed); show the setup panel's own heading.
-                return result.ok && !result.confirm ? { ...result, confirm: "✅ Setup complete" } : result;
-              })
+              void send("finish", () => apiSend("POST", `${base}/setup/finish`))
             }
           >
             {busy === "finish" ? <Loader2 className="animate-spin" /> : <Rocket />} Finish setup

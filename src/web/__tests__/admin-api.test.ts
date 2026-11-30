@@ -23,7 +23,7 @@ import { createFakeClient } from "../fake-discord";
 import { SESSION_COOKIE } from "../session";
 import { closeDb } from "../../db";
 import { getGuildConfig, setPermissionRoles, setServerKey } from "../../config/guild-config";
-import { errors } from "../../actions/messages";
+import { errors, success } from "../../actions/messages";
 import { executeAccountLinkAction } from "../../actions/account.action";
 import { executePermissionChangeAction } from "../../actions/permissions.action";
 import { executeReminderAddAction } from "../../actions/reminder.action";
@@ -704,6 +704,7 @@ describe("setup, confeds, unreachable warning and reminders endpoints", () => {
     // Finish setup
     const fin = await reqJson(app, "POST", `/api/g/${DEV.guild}/main/setup/finish`, { cookie: adminCookie });
     expect(fin.ok).toBe(true);
+    expect(fin.confirm).toBe(success.setupFinished());
 
     // Ping admin: plain member allowed; second call within 10m throttled
     sendSpy.mockClear();

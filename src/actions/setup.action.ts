@@ -263,15 +263,14 @@ export function executeConfedRemoveAction(context: ActionContext, input: { confe
 
 /**
  * Post the scope's first panels (stack panel, def-call hub, hints) once the
- * server and one channel are set. The confirmation is the panel's "Setup
- * complete" view, so `confirmText` is empty.
+ * server and one channel are set.
  */
 export async function executeSetupFinishAction(context: ActionContext): Promise<PlainActionResult> {
   const denied = checkSetupAdmin(context);
   if (denied) return { success: false, error: denied };
   if (!setupStatus(getScopeConfig(context.scope)).canFinish) return { success: false, error: errors.setupIncomplete() };
   await postInitialPanels(context.client, context.scope);
-  return { success: true, confirmText: "" };
+  return { success: true, confirmText: success.setupFinished() };
 }
 
 /** Fill the configured channels so none stays blank after setup. */

@@ -229,6 +229,9 @@ export const success = {
   /** `/account reminder` posts in the channel it ran in, so it names no channel. */
   accountReminderPostedHere: () => "✅ Reminder posted.",
 
+  /** Finish setup. Discord swaps the panel for its "Setup complete" view; the web shows this text. */
+  setupFinished: () => "✅ Setup complete. The panels are posted in the channels you set.",
+
   adminAlreadyPinged: () => "✅ An admin was already pinged in the last 10 minutes. Give them a moment.",
   adminPinged: () => "✅ Posted a note for the admins in this channel.",
 

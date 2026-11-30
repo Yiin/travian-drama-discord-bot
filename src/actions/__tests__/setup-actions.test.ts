@@ -56,7 +56,8 @@ const cases = [
     "✅ Scout requests now mention <@&r-9>."],
   ["executeConfedAddAction", (c: Ctx) => executeConfedAddAction(c, { name: "BBCTM", categoryId: "cat-1" }), addConfed,
     "✅ Confed **BBCTM** added. Commands in <#cat-1> now use its own channels. Pick them below."],
-  ["executeSetupFinishAction", (c: Ctx) => executeSetupFinishAction(c), updateGlobalMessage, ""],
+  ["executeSetupFinishAction", (c: Ctx) => executeSetupFinishAction(c), updateGlobalMessage,
+    "✅ Setup complete. The panels are posted in the channels you set."],
 ] as const;
 
 describe.each(cases)("%s", (_name, run, mutator, confirmText) => {
