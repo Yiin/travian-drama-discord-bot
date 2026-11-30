@@ -1,6 +1,6 @@
 import type { Client } from "discord.js";
 import type { DirectoryMember, MemberDirectory } from "./directory";
-import type { WebActionContext } from "./context";
+import type { ActionContext } from "../actions/types";
 import type { WebSession } from "./session";
 import type { EventHub } from "./events";
 
@@ -45,5 +45,5 @@ export interface GuildEnv {
 
 /** `S` routes, `/api/g/:guildId/:confed/*`: the user may see that confed; `ctx` goes to the actions. */
 export interface ScopedEnv {
-  Variables: { deps: WebDeps; session: WebSession; member: DirectoryMember; ctx: WebActionContext };
+  Variables: { deps: WebDeps; session: WebSession; member: DirectoryMember; ctx: ActionContext };
 }

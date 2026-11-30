@@ -3,15 +3,8 @@ import { getGuildConfig, getScopeConfig, GuildConfig } from "../config/guild-con
 import { isBotOwner } from "../config/owners";
 import { Scope } from "../config/scope";
 import { ActionContext } from "../actions/types";
-import { hasPermission } from "../actions/permissions";
+import { checkCommandDefault, checkConfigAdmin, hasPermission } from "../actions/permissions";
 import { DirectoryMember, MemberDirectory } from "./directory";
-
-/**
- * `ActionContext` plus the member's guild permission bits (design D12).
- * shortcut: WD-ACTIONS adds `memberPermissions` to `ActionContext` itself; once
- * that lands, drop this alias and use `ActionContext`.
- */
-export type WebActionContext = ActionContext & { memberPermissions: bigint };
 
 /** One confed as the web names it: `main` or the confed ID (`c2`). */
 export interface VisibleConfed {
@@ -51,7 +44,7 @@ export function resolveWebScope(member: DirectoryMember, confed: string): Scope 
 }
 
 /** The same context `buildActionContext()` builds from an interaction, from a directory member. */
-export function contextFromMember(client: Client, member: DirectoryMember, scope: Scope): WebActionContext {
+export function contextFromMember(client: Client, member: DirectoryMember, scope: Scope): ActionContext {
   return {
     guildId: scope.guildId,
     scope,
@@ -62,6 +55,7 @@ export function contextFromMember(client: Client, member: DirectoryMember, scope
     isAdministrator:
       isBotOwner(member.userId) || (member.permissions & PermissionFlagsBits.Administrator) === PermissionFlagsBits.Administrator,
     memberPermissions: member.permissions,
+    surface: "web",
   };
 }
 
@@ -75,44 +69,20 @@ export async function buildWebActionContext(
   userId: string,
   guildId: string,
   confed: string
-): Promise<WebActionContext | null> {
+): Promise<ActionContext | null> {
   const member = await deps.directory.member(guildId, userId);
   if (!member) return null;
   const scope = resolveWebScope(member, confed);
   return scope ? contextFromMember(deps.client, member, scope) : null;
 }
 
-type PermissionActor = Pick<WebActionContext, "userId" | "memberPermissions">;
-
-function hasBit(actor: PermissionActor, bit: bigint): boolean {
-  return (actor.memberPermissions & bit) === bit || (actor.memberPermissions & PermissionFlagsBits.Administrator) !== 0n;
-}
-
-/**
- * Same rule as `isAdmin()`: Administrator, Manage Channels, or a bot owner.
- * shortcut: stand-in for `checkConfigAdmin()` from WD-ACTIONS (design D12);
- * switch to that helper once it lands so `src/actions/permissions.ts` stays the only permission logic.
- */
-export function isConfigAdmin(actor: PermissionActor): boolean {
-  return isBotOwner(actor.userId) || hasBit(actor, PermissionFlagsBits.ManageChannels);
-}
-
-/**
- * The `/setup` and `/reminder` default member permission (Manage Guild). Discord
- * applies it to bot owners too, so they get no pass here.
- * shortcut: stand-in for `checkCommandDefault(context, "setup")` from WD-ACTIONS; switch once it lands.
- */
-export function canUseSetup(actor: PermissionActor): boolean {
-  return hasBit(actor, PermissionFlagsBits.ManageGuild);
-}
-
 /** Permission hints for the UI (`GET S/me`). The server still checks every call. */
-export function permissionHints(context: WebActionContext) {
+export function permissionHints(context: ActionContext) {
   return {
     canRequest: hasPermission(context, "request"),
     canManage: hasPermission(context, "manage"),
     isAdministrator: context.isAdministrator,
-    isConfigAdmin: isConfigAdmin(context),
-    canSetup: canUseSetup(context),
+    isConfigAdmin: checkConfigAdmin(context) === null,
+    canSetup: checkCommandDefault(context, "setup") === null,
   };
 }

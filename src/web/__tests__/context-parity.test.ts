@@ -4,12 +4,12 @@ import { join } from "path";
 import { BaseInteraction, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildActionContext } from "../../actions/context";
-import { checkPermission, checkUndoPermission } from "../../actions/permissions";
+import { checkCommandDefault, checkConfigAdmin, checkPermission, checkUndoPermission } from "../../actions/permissions";
 import { ActionContext } from "../../actions/types";
 import { getScopeConfig, setPermissionRoles } from "../../config/guild-config";
 import { isBotOwner } from "../../config/owners";
 import { closeDb } from "../../db";
-import { buildWebActionContext, canUseSetup, isConfigAdmin } from "../context";
+import { buildWebActionContext } from "../context";
 import { createDevClient, createDevDirectory, DEV, seedDevData } from "../dev-fixtures";
 
 /**
@@ -63,8 +63,26 @@ function fakeInteraction(c: Case): BaseInteraction {
   } as unknown as BaseInteraction;
 }
 
-/** What the Discord surface decides today, through discord.js's own permission checks. */
-function discordAnswers(context: ActionContext, interaction: BaseInteraction) {
+/**
+ * Answers from the shared helpers. `checkCommandDefault` only checks web calls
+ * (Discord already applied the default), so it is asked as if from the web.
+ */
+function answers(context: ActionContext) {
+  return {
+    request: checkPermission(context, "request"),
+    manage: checkPermission(context, "manage"),
+    manageOthersRequest: checkPermission(context, "manage", OTHER_USER),
+    manageOwnRequest: checkPermission(context, "manage", context.userId),
+    undoOthers: checkUndoPermission(context, OTHER_USER),
+    undoOwn: checkUndoPermission(context, context.userId),
+    configAdmin: checkConfigAdmin(context),
+    setupDefault: checkCommandDefault({ ...context, surface: "web" }, "setup"),
+    isAdministrator: context.isAdministrator,
+  };
+}
+
+/** What the Discord surface decides, through discord.js's own permission checks. */
+function discordJsAnswers(context: ActionContext, interaction: BaseInteraction) {
   const bits = interaction.memberPermissions!;
   return {
     request: checkPermission(context, "request"),
@@ -77,21 +95,8 @@ function discordAnswers(context: ActionContext, interaction: BaseInteraction) {
     configAdmin:
       isBotOwner(context.userId) || bits.has(PermissionFlagsBits.Administrator) || bits.has(PermissionFlagsBits.ManageChannels),
     // `/setup` default member permission: Manage Guild (Administrator implies it).
-    setupDefault: bits.has(PermissionFlagsBits.ManageGuild),
-    isAdministrator: context.isAdministrator,
-  };
-}
-
-function webAnswers(context: Awaited<ReturnType<typeof buildWebActionContext>> & object) {
-  return {
-    request: checkPermission(context, "request"),
-    manage: checkPermission(context, "manage"),
-    manageOthersRequest: checkPermission(context, "manage", OTHER_USER),
-    manageOwnRequest: checkPermission(context, "manage", context.userId),
-    undoOthers: checkUndoPermission(context, OTHER_USER),
-    undoOwn: checkUndoPermission(context, context.userId),
-    configAdmin: isConfigAdmin(context),
-    setupDefault: canUseSetup(context),
+    // `checkCommandDefault()` also lets a bot owner through on the web.
+    setupDefault: isBotOwner(context.userId) || bits.has(PermissionFlagsBits.ManageGuild),
     isAdministrator: context.isAdministrator,
   };
 }
@@ -113,6 +118,15 @@ describe.each([
 
     expect(fromWeb!.roleIds.slice().sort()).toEqual(fromDiscord.roleIds.slice().sort());
     expect(fromWeb!.memberPermissions).toBe(interaction.memberPermissions!.bitfield);
-    expect(webAnswers(fromWeb!)).toEqual(discordAnswers(fromDiscord, interaction));
+    expect(fromWeb!.surface).toBe("web");
+    expect(answers(fromWeb!)).toEqual(answers(fromDiscord));
+
+    // The shared helpers agree with discord.js's own checks.
+    const helpers = answers(fromWeb!);
+    expect({
+      ...helpers,
+      configAdmin: helpers.configAdmin === null,
+      setupDefault: helpers.setupDefault === null,
+    }).toEqual(discordJsAnswers(fromDiscord, interaction));
   });
 });

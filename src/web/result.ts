@@ -2,8 +2,8 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Client } from "discord.js";
 import { ACCOUNT_LINK_BUTTON_PREFIX, SETUP_OPEN_BUTTON_ID, SETUP_PING_ADMIN_BUTTON_ID, errorButtons } from "../actions/messages";
-import type { ActionError, ActionSuccess } from "../actions/types";
-import { isConfigAdmin, type WebActionContext } from "./context";
+import { checkConfigAdmin } from "../actions/permissions";
+import type { ActionContext, ActionError, ActionSuccess } from "../actions/types";
 
 /** Errors the web layer gives before any action runs. Action errors come from `src/actions/messages.ts`. */
 export const webErrors = {
@@ -55,8 +55,8 @@ export function resolveMentions(client: Client, guildId: string, texts: (string 
 /** The fix the Discord error reply offers as a button, as a word the UI can act on. */
 export type ErrorFix = "link-account" | "open-setup" | "ping-admin";
 
-function errorFix(error: string, context: WebActionContext): ErrorFix | undefined {
-  const button = errorButtons(error, { admin: isConfigAdmin(context) })[0]?.components[0]?.toJSON();
+function errorFix(error: string, context: ActionContext): ErrorFix | undefined {
+  const button = errorButtons(error, { admin: checkConfigAdmin(context) === null })[0]?.components[0]?.toJSON();
   const id = button && "custom_id" in button ? button.custom_id : undefined;
   if (!id) return undefined;
   if (id.startsWith(ACCOUNT_LINK_BUTTON_PREFIX)) return "link-account";
@@ -73,7 +73,7 @@ export type ActionEnvelope =
  * The design's mutation envelope for any action result. Failures answer 200
  * with `ok: false`: the action ran and said no, the same as in Discord.
  */
-export function actionEnvelope(context: WebActionContext, result: ActionSuccess | ActionError): ActionEnvelope {
+export function actionEnvelope(context: ActionContext, result: ActionSuccess | ActionError): ActionEnvelope {
   if (!result.success) {
     return {
       ok: false,
