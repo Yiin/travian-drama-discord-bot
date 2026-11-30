@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandPage, pageHref } from "./pages";
+import { commandPage, pageHref, validateNewRequest } from "./pages";
 
 describe("pageHref", () => {
   it("builds scoped, guild and site URLs", () => {
@@ -17,5 +17,14 @@ describe("commandPage", () => {
     expect(commandPage("push stats leaderboard")).toBe("push");
     expect(commandPage("sitter set")).toBe("accounts");
     expect(commandPage("unknown")).toBeUndefined();
+  });
+});
+
+describe("validateNewRequest", () => {
+  it("reads ?new=1 and ?new=true", () => {
+    expect(validateNewRequest({ new: "1" })).toEqual({ new: true });
+    expect(validateNewRequest({ new: true })).toEqual({ new: true });
+    expect(validateNewRequest({ new: "0" })).toEqual({});
+    expect(validateNewRequest({})).toEqual({});
   });
 });

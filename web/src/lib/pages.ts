@@ -79,3 +79,12 @@ export function pageRoute(page: Page): string {
   if (meta.scope === "guild") return `/g/$guild/${page}`;
   return page === "home" ? "/g/$guild/$confed" : `/g/$guild/$confed/${page}`;
 }
+
+/** `?new=1` on a request page opens its "new request" dialog (the Server home quick buttons use it). */
+export interface NewRequestSearch {
+  new?: true;
+}
+export function validateNewRequest(search: Record<string, unknown>): NewRequestSearch {
+  const value = search.new;
+  return value === true || value === 1 || value === "1" || value === "true" ? { new: true } : {};
+}

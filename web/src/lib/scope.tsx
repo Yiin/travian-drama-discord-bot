@@ -30,9 +30,21 @@ export function lastConfed(guild: GuildSummary): string {
   return guild.confeds.find((c) => c.id === saved)?.id ?? guild.confeds[0]?.id ?? "main";
 }
 
+const LAST_GUILD = "drama-guild";
+
+/** The server the user last opened, so site pages (Help) can link into it. */
+export function lastGuildId(): string | null {
+  try {
+    return localStorage.getItem(LAST_GUILD);
+  } catch {
+    return null;
+  }
+}
+
 export function rememberConfed(guildId: string, confed: string) {
   try {
     localStorage.setItem(LAST_CONFED + guildId, confed);
+    localStorage.setItem(LAST_GUILD, guildId);
   } catch {
     // Not worth failing over.
   }

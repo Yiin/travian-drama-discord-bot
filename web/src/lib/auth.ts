@@ -9,7 +9,7 @@ export async function requireSession(queryClient: QueryClient, href: string) {
   return user;
 }
 
-/** Only same-site paths are allowed as a return address. */
+/** Only same-site paths are allowed as a return address. Browsers read `/\\host` as `//host`. */
 export function safeNext(next: unknown): string | undefined {
-  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : undefined;
+  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : undefined;
 }
