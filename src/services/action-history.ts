@@ -1,5 +1,5 @@
-import fs from "fs";
-import path from "path";
+import { transaction } from "../db";
+import { actionHistoryStore } from "./history-expiry";
 import {
   DefenseRequest,
   getRequestById,
@@ -29,9 +29,6 @@ import {
 import { removeScoutRequest } from "./scout-requests";
 import { formatResources, formatTroops } from "../utils/format";
 import { Scope, scopeKey } from "../config/scope";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const HISTORY_FILE = path.join(DATA_DIR, "action-history.json");
 
 const MAX_ACTIONS = 50;
 
@@ -114,28 +111,6 @@ export interface GuildActionHistory {
   actions: Action[];
 }
 
-type AllHistoryData = Record<string, GuildActionHistory>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllHistory(): AllHistoryData {
-  ensureDataDir();
-  if (!fs.existsSync(HISTORY_FILE)) {
-    return {};
-  }
-  const data = fs.readFileSync(HISTORY_FILE, "utf-8");
-  return JSON.parse(data);
-}
-
-function saveAllHistory(data: AllHistoryData): void {
-  ensureDataDir();
-  fs.writeFileSync(HISTORY_FILE, JSON.stringify(data, null, 2));
-}
-
 function getDefaultGuildHistory(): GuildActionHistory {
   return {
     nextId: 1,
@@ -144,14 +119,11 @@ function getDefaultGuildHistory(): GuildActionHistory {
 }
 
 export function getGuildHistory(scope: Scope): GuildActionHistory {
-  const allData = loadAllHistory();
-  return allData[scopeKey(scope)] || getDefaultGuildHistory();
+  return actionHistoryStore.get(scopeKey(scope)) ?? getDefaultGuildHistory();
 }
 
 function saveGuildHistory(scope: Scope, history: GuildActionHistory): void {
-  const allData = loadAllHistory();
-  allData[scopeKey(scope)] = history;
-  saveAllHistory(allData);
+  actionHistoryStore.put(scopeKey(scope), history);
 }
 
 export interface RecordActionInput {
@@ -248,20 +220,21 @@ export interface UndoResult {
  * Coordinates are checked anyway as a guard against corrupted data.
  */
 export function undoAction(scope: Scope, actionId: number): UndoResult {
-  const action = getAction(scope, actionId);
+  return transaction(() => {
+    const action = getAction(scope, actionId);
 
-  if (!action) {
-    return { success: false, message: `Action #${actionId} was not found.` };
-  }
+    if (!action) {
+      return { success: false, message: `Action #${actionId} was not found.` };
+    }
 
-  if (action.undone) {
-    return { success: false, message: `Action #${actionId} has already been undone.` };
-  }
+    if (action.undone) {
+      return { success: false, message: `Action #${actionId} has already been undone.` };
+    }
 
-  const { x, y } = action.coords;
-  const coordsStr = `(${x}|${y})`;
+    const { x, y } = action.coords;
+    const coordsStr = `(${x}|${y})`;
 
-  switch (action.type) {
+    switch (action.type) {
     case "DEF_ADD": {
       // Remove the request that was added using stored requestId
       // Verify coordinates match to handle shifted positions
@@ -789,7 +762,8 @@ export function undoAction(scope: Scope, actionId: number): UndoResult {
 
     default:
       return { success: false, message: `Unknown action type: ${action.type}` };
-  }
+    }
+  });
 }
 
 /**

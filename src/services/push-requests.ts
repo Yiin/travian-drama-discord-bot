@@ -1,10 +1,5 @@
-import fs from "fs";
-import path from "path";
-import { expireActionHistory } from "./history-expiry";
+import { docStore } from "../db";
 import { Scope, scopeKey } from "../config/scope";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const REQUESTS_FILE = path.join(DATA_DIR, "push-requests.json");
 
 export const MAX_PUSH_REQUESTS = 20;
 
@@ -36,49 +31,8 @@ export interface GuildPushData {
   requests: PushRequest[];
 }
 
-type AllGuildData = Record<string, GuildPushData>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllData(): AllGuildData {
-  ensureDataDir();
-  if (!fs.existsSync(REQUESTS_FILE)) {
-    return {};
-  }
-  const data: AllGuildData = JSON.parse(fs.readFileSync(REQUESTS_FILE, "utf-8"));
-  if (migrateIds(data)) {
-    saveAllData(data);
-  }
-  return data;
-}
-
-function migrateIds(data: AllGuildData): boolean {
-  let changed = false;
-  for (const [guildId, guild] of Object.entries(data)) {
-    const missing = guild.requests.some((r) => r.id === undefined);
-    if (!missing && guild.nextId !== undefined) continue;
-    if (missing) {
-      let next = 1;
-      for (const request of guild.requests) {
-        request.id = next++;
-      }
-      expireActionHistory(guildId, "expired by id migration");
-    }
-    const maxId = guild.requests.reduce((max, r) => Math.max(max, r.id), 0);
-    guild.nextId = Math.max(guild.nextId ?? 1, maxId + 1);
-    changed = true;
-  }
-  return changed;
-}
-
-function saveAllData(data: AllGuildData): void {
-  ensureDataDir();
-  fs.writeFileSync(REQUESTS_FILE, JSON.stringify(data, null, 2));
-}
+/** One row per scope in `push_requests`. Was `data/push-requests.json`. */
+const store = docStore<GuildPushData>("push_requests", "scope_key");
 
 function getDefaultGuildData(): GuildPushData {
   return {
@@ -92,14 +46,11 @@ function findById(data: GuildPushData, requestId: number): PushRequest | undefin
 }
 
 export function getGuildPushData(scope: Scope): GuildPushData {
-  const allData = loadAllData();
-  return allData[scopeKey(scope)] || getDefaultGuildData();
+  return store.get(scopeKey(scope)) ?? getDefaultGuildData();
 }
 
 function saveGuildData(scope: Scope, data: GuildPushData): void {
-  const allData = loadAllData();
-  allData[scopeKey(scope)] = data;
-  saveAllData(allData);
+  store.put(scopeKey(scope), data);
 }
 
 export function updatePushRequestChannelInfo(
@@ -354,10 +305,8 @@ export function replacePushRequest(
   return true;
 }
 
-/** Read the store once so id migration runs at boot, before any command. */
-export function ensureMigrated(): void {
-  loadAllData();
-}
+/** Kept for boot compatibility; legacy id migration now runs inside `runMigrations()`. */
+export function ensureMigrated(): void {}
 
 export interface RestorePushRequestResult {
   success: boolean;

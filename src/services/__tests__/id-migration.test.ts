@@ -1,11 +1,12 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { exportLegacyJson } from "../../__tests__/helpers/legacy-data";
 
 /**
- * Request services resolve `data/` from process.cwd() at import time, so each test
- * gets a fresh temp cwd and a fresh module registry.
+ * Each test gets a fresh temp cwd and a fresh module registry so SQLite opens
+ * a clean database per test.
  */
 const originalCwd = process.cwd();
 let dir: string;
@@ -15,9 +16,11 @@ beforeEach(() => {
   mkdirSync(join(dir, "data"));
   process.chdir(dir);
   vi.resetModules();
+  vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   process.chdir(originalCwd);
 });
 
@@ -51,6 +54,9 @@ describe("stable id migration", () => {
       })
     );
 
+    const { runMigrations } = await import("../../db/migrate");
+    runMigrations();
+
     const svc = await import("../defense-requests");
     const data = svc.getGuildDefenseData(SCOPE);
 
@@ -66,12 +72,15 @@ describe("stable id migration", () => {
     expect(svc.getRequestById(SCOPE, 3)?.x).toBe(5);
     expect(svc.getRequestPosition(SCOPE, 3)).toBe(2);
 
-    // the file was written back with ids
-    const onDisk = JSON.parse(readFileSync(join(dir, "data", "defense-requests.json"), "utf8"));
+    // the store persisted the bumped counter
+    const onDisk = (await exportLegacyJson("defense-requests.json")) as Record<string, { nextId: number }>;
     expect(onDisk[GUILD].nextId).toBe(4);
 
     // old undo entries cannot be trusted any more
-    const history = JSON.parse(readFileSync(join(dir, "data", "action-history.json"), "utf8"));
+    const history = (await exportLegacyJson("action-history.json")) as Record<
+      string,
+      { actions: { undone: boolean; expiredReason?: string }[] }
+    >;
     expect(history[GUILD].actions[0]).toMatchObject({ undone: true, expiredReason: "expired by id migration" });
     expect(history[GUILD].actions[1].expiredReason).toBeUndefined();
   });
@@ -101,6 +110,9 @@ describe("stable id migration", () => {
       join(dir, "data", "def-calls.json"),
       JSON.stringify({ [GUILD]: { requests: [{ x: 1, y: 1, landingAt: 1, requesterId: "u", requesterAccount: "A", troopsSent: 0, contributors: [], createdAt: 1, closed: false, channelId: "c2" }] } })
     );
+
+    const { runMigrations } = await import("../../db/migrate");
+    runMigrations();
 
     const push = await import("../push-requests");
     expect(push.getPushRequestByChannelId(SCOPE, "c1")?.requestId).toBe(1);

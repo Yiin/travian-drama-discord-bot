@@ -1,10 +1,5 @@
-import fs from "fs";
-import path from "path";
-import { expireActionHistory } from "./history-expiry";
+import { docStore } from "../db";
 import { Scope, scopeKey } from "../config/scope";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const REQUESTS_FILE = path.join(DATA_DIR, "defense-requests.json");
 
 export const MAX_REQUESTS = 20;
 
@@ -42,60 +37,8 @@ export interface GuildDefenseData {
   recentlyCompleted: CompletedRequest[];
 }
 
-type AllGuildData = Record<string, GuildDefenseData>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllData(): AllGuildData {
-  ensureDataDir();
-  if (!fs.existsSync(REQUESTS_FILE)) {
-    return {};
-  }
-  const data: AllGuildData = JSON.parse(fs.readFileSync(REQUESTS_FILE, "utf-8"));
-  if (migrateIds(data)) {
-    saveAllData(data);
-  }
-  return data;
-}
-
-/**
- * Give stable ids to records written before ids existed.
- * Older undo entries referenced positions, so they are expired.
- * Returns true when anything changed.
- */
-function migrateIds(data: AllGuildData): boolean {
-  let changed = false;
-  for (const [guildId, guild] of Object.entries(data)) {
-    const missing = guild.requests.some((r) => r.id === undefined);
-    const missingCreatedAt = guild.requests.some((r) => r.createdAt === undefined);
-    if (!missing && !missingCreatedAt && guild.nextId !== undefined) continue;
-    if (missingCreatedAt) {
-      for (const request of guild.requests) {
-        request.createdAt ??= Date.now();
-      }
-    }
-    if (missing) {
-      let next = 1;
-      for (const request of guild.requests) {
-        request.id = next++;
-      }
-      expireActionHistory(guildId, "expired by id migration");
-    }
-    const maxId = guild.requests.reduce((max, r) => Math.max(max, r.id), 0);
-    guild.nextId = Math.max(guild.nextId ?? 1, maxId + 1);
-    changed = true;
-  }
-  return changed;
-}
-
-function saveAllData(data: AllGuildData): void {
-  ensureDataDir();
-  fs.writeFileSync(REQUESTS_FILE, JSON.stringify(data, null, 2));
-}
+/** One row per scope in `stack_queue`. Was `data/defense-requests.json`. */
+const store = docStore<GuildDefenseData>("stack_queue", "scope_key");
 
 function getDefaultGuildData(): GuildDefenseData {
   return {
@@ -106,14 +49,11 @@ function getDefaultGuildData(): GuildDefenseData {
 }
 
 export function getGuildDefenseData(scope: Scope): GuildDefenseData {
-  const allData = loadAllData();
-  return allData[scopeKey(scope)] || getDefaultGuildData();
+  return store.get(scopeKey(scope)) ?? getDefaultGuildData();
 }
 
 function saveGuildData(scope: Scope, data: GuildDefenseData): void {
-  const allData = loadAllData();
-  allData[scopeKey(scope)] = data;
-  saveAllData(allData);
+  store.put(scopeKey(scope), data);
 }
 
 function indexOfId(data: GuildDefenseData, requestId: number): number {
@@ -364,10 +304,8 @@ export function replaceRequest(
   return true;
 }
 
-/** Read the store once so id migration runs at boot, before any command. */
-export function ensureMigrated(): void {
-  loadAllData();
-}
+/** Kept for boot compatibility; legacy id migration now runs inside `runMigrations()`. */
+export function ensureMigrated(): void {}
 
 export interface SubtractTroopsResult {
   success: boolean;

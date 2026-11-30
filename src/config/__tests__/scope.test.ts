@@ -1,8 +1,9 @@
-import { mkdtempSync, mkdirSync, readFileSync } from "fs";
+import { mkdtempSync, mkdirSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import type { Client } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { exportLegacyJson } from "../../__tests__/helpers/legacy-data";
 
 /** Config and stores resolve `data/` from cwd at import time: fresh temp cwd and module registry per test. */
 const originalCwd = process.cwd();
@@ -83,7 +84,7 @@ describe("confed scopes", () => {
     expect(store.getAllRequests(main).map((r) => r.x)).toEqual([1, 2]);
     expect(store.getAllRequests(other).map((r) => r.x)).toEqual([3]);
 
-    const onDisk = JSON.parse(readFileSync(join(dir, "data", "defense-requests.json"), "utf-8"));
+    const onDisk = (await exportLegacyJson("defense-requests.json")) as Record<string, unknown>;
     expect(Object.keys(onDisk).sort()).toEqual([GUILD, `${GUILD}:${confed.id}`]);
   });
 });

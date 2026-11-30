@@ -1,14 +1,10 @@
-import fs from "fs";
-import path from "path";
+import { docStore } from "../db";
 import { parseScopeKey, Scope, scopeKey } from "../config/scope";
 
 /**
  * Scout requests: one card per request in the scout channel.
  * State lives here, never in the rendered message.
  */
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const SCOUTS_FILE = path.join(DATA_DIR, "scout-requests.json");
 
 export interface ScoutGoing {
   userId: string;
@@ -41,37 +37,15 @@ export interface GuildScoutData {
   requests: ScoutRequest[];
 }
 
-type AllGuildData = Record<string, GuildScoutData>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllData(): AllGuildData {
-  ensureDataDir();
-  if (!fs.existsSync(SCOUTS_FILE)) return {};
-  try {
-    return JSON.parse(fs.readFileSync(SCOUTS_FILE, "utf-8"));
-  } catch {
-    return {};
-  }
-}
-
-function saveAllData(data: AllGuildData): void {
-  ensureDataDir();
-  fs.writeFileSync(SCOUTS_FILE, JSON.stringify(data, null, 2));
-}
+/** One row per scope in `scout_requests`. Was `data/scout-requests.json`. */
+const store = docStore<GuildScoutData>("scout_requests", "scope_key");
 
 function getGuildData(scope: Scope): GuildScoutData {
-  return loadAllData()[scopeKey(scope)] ?? { nextId: 1, requests: [] };
+  return store.get(scopeKey(scope)) ?? { nextId: 1, requests: [] };
 }
 
 function saveGuildData(scope: Scope, data: GuildScoutData): void {
-  const all = loadAllData();
-  all[scopeKey(scope)] = data;
-  saveAllData(all);
+  store.put(scopeKey(scope), data);
 }
 
 export function formatScoutId(id: number): string {
@@ -113,7 +87,7 @@ export function getScoutRequestByMessageId(scope: Scope, messageId: string): Sco
 
 /** Find a scout by message id across all scopes; used by the scheduler, which only knows the message. */
 export function findScoutByMessageId(messageId: string): { scope: Scope; request: ScoutRequest } | undefined {
-  for (const [key, guild] of Object.entries(loadAllData())) {
+  for (const [key, guild] of store.getAll()) {
     const request = guild.requests.find((r) => r.messageId === messageId);
     if (request) return { scope: parseScopeKey(key), request };
   }

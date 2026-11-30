@@ -1,10 +1,5 @@
-import fs from "fs";
-import path from "path";
-import { expireActionHistory } from "./history-expiry";
+import { docStore } from "../db";
 import { parseScopeKey, Scope, scopeKey } from "../config/scope";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const DEF_CALLS_FILE = path.join(DATA_DIR, "def-calls.json");
 
 export interface DefCallContributor {
   accountName: string;
@@ -38,68 +33,22 @@ export interface GuildDefCalls {
   hubButtonMessageId?: string;
 }
 
-type AllGuildData = Record<string, GuildDefCalls>;
+/** One row per scope in `def_calls`. Was `data/def-calls.json`. */
+const store = docStore<GuildDefCalls>("def_calls", "scope_key");
 
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllData(): AllGuildData {
-  ensureDataDir();
-  if (!fs.existsSync(DEF_CALLS_FILE)) {
-    return {};
-  }
-  const data: AllGuildData = JSON.parse(fs.readFileSync(DEF_CALLS_FILE, "utf-8"));
-  if (migrateIds(data)) {
-    saveAllData(data);
-  }
-  return data;
-}
-
-function migrateIds(data: AllGuildData): boolean {
-  let changed = false;
-  for (const [guildId, guild] of Object.entries(data)) {
-    const missing = guild.requests.some((r) => r.id === undefined);
-    if (!missing && guild.nextId !== undefined) continue;
-    if (missing) {
-      let next = 1;
-      for (const request of guild.requests) {
-        request.id = next++;
-      }
-      expireActionHistory(guildId, "expired by id migration");
-    }
-    const maxId = guild.requests.reduce((max, r) => Math.max(max, r.id), 0);
-    guild.nextId = Math.max(guild.nextId ?? 1, maxId + 1);
-    changed = true;
-  }
-  return changed;
-}
-
-function saveAllData(data: AllGuildData): void {
-  ensureDataDir();
-  fs.writeFileSync(DEF_CALLS_FILE, JSON.stringify(data, null, 2));
-}
-
-/** Read the store once so id migration runs at boot, before any command. */
-export function ensureMigrated(): void {
-  loadAllData();
-}
+/** Kept for boot compatibility; legacy id migration now runs inside `runMigrations()`. */
+export function ensureMigrated(): void {}
 
 function getDefaultGuildData(): GuildDefCalls {
   return { nextId: 1, requests: [] };
 }
 
 export function getGuildDefCalls(scope: Scope): GuildDefCalls {
-  const allData = loadAllData();
-  return allData[scopeKey(scope)] || getDefaultGuildData();
+  return store.get(scopeKey(scope)) ?? getDefaultGuildData();
 }
 
 function saveGuildData(scope: Scope, data: GuildDefCalls): void {
-  const allData = loadAllData();
-  allData[scopeKey(scope)] = data;
-  saveAllData(allData);
+  store.put(scopeKey(scope), data);
 }
 
 function findById(data: GuildDefCalls, requestId: number): DefCallRequest | undefined {
@@ -380,5 +329,5 @@ export function getAllRequests(scope: Scope): DefCallRequest[] {
 
 /** Every guild with def-call data; used by the landing scheduler on boot. */
 export function getAllDefCallScopes(): Scope[] {
-  return Object.keys(loadAllData()).map(parseScopeKey);
+  return Array.from(store.getAll().keys(), parseScopeKey);
 }
