@@ -34,10 +34,18 @@ export function db(): DatabaseSync {
   return handle;
 }
 
-/** Closes the database. The next `db()` call opens it again. */
+/** Checkpoints the WAL and closes the database. The next `db()` call opens it again. */
 export function closeDb(): void {
-  handle?.close();
+  const current = handle;
   handle = undefined;
+  if (!current) return;
+  try {
+    current.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  } catch {
+    // Best-effort checkpoint; still close the handle cleanly.
+  } finally {
+    current.close();
+  }
 }
 
 let depth = 0;

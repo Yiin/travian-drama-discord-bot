@@ -51,6 +51,7 @@ export interface Subscriber {
   guildId: string;
   userId: string;
   send(event: string, data: string): void;
+  close?: () => void;
 }
 
 export const COALESCE_MS = 250;
@@ -82,12 +83,16 @@ export class EventHub {
     };
   }
 
-  /** Stops listening to the change bus and drops pending events. */
+  /** Stops listening to the change bus, closes subscribers, and drops pending events. */
   close(): void {
     this.stop();
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.pending.clear();
+    for (const set of this.subscribers.values()) {
+      for (const subscriber of set) subscriber.close?.();
+    }
+    this.subscribers.clear();
   }
 
   private handle(change: Change): void {

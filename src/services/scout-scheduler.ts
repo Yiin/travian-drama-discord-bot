@@ -166,3 +166,9 @@ export function loadAndRescheduleNotifications(
 
   console.log(`Loaded ${validCount} pending scout notifications`);
 }
+
+/** Cancel all in-memory scout timers without removing persisted notifications. */
+export function stopScoutScheduler(): void {
+  for (const cancel of activeTimeouts.values()) cancel();
+  activeTimeouts.clear();
+}

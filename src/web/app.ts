@@ -33,6 +33,8 @@ export interface WebAppOptions {
   isReady?: () => boolean;
   /** Defaults to `process.env`. */
   env?: NodeJS.ProcessEnv;
+  /** Defaults to a new `EventHub`. */
+  hub?: EventHub;
 }
 
 export function webConfigFromEnv(env: NodeJS.ProcessEnv): WebConfig {
@@ -126,7 +128,7 @@ export function createWebApp(options: WebAppOptions) {
     now: options.now ?? Date.now,
     config: webConfigFromEnv(options.env ?? process.env),
     isReady: options.isReady ?? (() => options.client.isReady()),
-    hub: new EventHub(),
+    hub: options.hub ?? new EventHub(),
   };
 
   const scopedApi = new Hono<ScopedEnv>()

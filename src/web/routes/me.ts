@@ -54,6 +54,7 @@ export const api = new Hono<SessionEnv>()
         guildId,
         userId: session.userId,
         send: (event, data) => void stream.writeSSE({ event, data }).catch(wake),
+        close: wake,
       });
       const heartbeat = setInterval(() => void stream.write(": ping\n\n").catch(wake), HEARTBEAT_MS);
       // Signed out or left the server: close the stream. The browser reconnects and gets 401 or 404.

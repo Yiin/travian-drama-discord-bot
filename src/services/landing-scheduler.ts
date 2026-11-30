@@ -86,3 +86,9 @@ export function loadAndScheduleLandings(client: Client): void {
   }
   console.log(`[LandingScheduler] Scheduled ${count} landing timers`);
 }
+
+/** Cancel all in-memory landing timers. */
+export function stopLandingScheduler(): void {
+  for (const cancel of timers.values()) cancel();
+  timers.clear();
+}

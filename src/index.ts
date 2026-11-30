@@ -1,10 +1,10 @@
 import { Client, Events, GatewayIntentBits, MessageFlags } from "discord.js";
 import dotenv from "dotenv";
 import { commands } from "./commands";
-import { startScheduler } from "./services/map-scheduler";
-import { loadAndRescheduleNotifications } from "./services/scout-scheduler";
-import { loadAndRescheduleReminders } from "./services/reminder-scheduler";
-import { loadAndScheduleLandings } from "./services/landing-scheduler";
+import { startScheduler, stopScheduler } from "./services/map-scheduler";
+import { loadAndRescheduleNotifications, stopScoutScheduler } from "./services/scout-scheduler";
+import { loadAndRescheduleReminders, stopReminderScheduler } from "./services/reminder-scheduler";
+import { loadAndScheduleLandings, stopLandingScheduler } from "./services/landing-scheduler";
 import { markScoutMessageAsDoneById } from "./services/button-handlers/scout";
 import {
   handleSentButton,
@@ -78,8 +78,10 @@ import {
   UNDO_BUTTON_PREFIX,
 } from "./services/button-handlers/index";
 import { registerCommands } from "./actions/messages";
+import { closeDb } from "./db";
 import { runMigrations } from "./db/migrate";
-import { startWebServer } from "./web/server";
+import { installShutdownHandlers } from "./shutdown";
+import { startWebServer, stopWebServer } from "./web/server";
 import { LOOKUP_PLAYER_SELECT_ID, isLookupPickerActive } from "./commands/lookup";
 import { STATS_RESET_CONFIRM_ID, STATS_RESET_CANCEL_ID, isStatsResetActive } from "./commands/stats";
 import { ensureMigrated as ensureStackMigrated } from "./services/defense-requests";
@@ -378,6 +380,18 @@ try {
 }
 
 // The web dashboard shares this process and its Discord client (answers 503 until the client is ready)
-startWebServer(client);
+const webServer = startWebServer(client);
+
+installShutdownHandlers({
+  stopSchedulers: () => {
+    stopScheduler();
+    stopScoutScheduler();
+    stopReminderScheduler();
+    stopLandingScheduler();
+  },
+  stopWebServer: () => stopWebServer(webServer),
+  destroyClient: () => client.destroy(),
+  closeDb,
+});
 
 client.login(token);

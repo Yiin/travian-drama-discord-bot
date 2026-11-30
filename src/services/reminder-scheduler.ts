@@ -318,3 +318,9 @@ export function loadAndRescheduleReminders(client: Client): void {
     `[ReminderScheduler] Loaded and scheduled ${reminders.length} reminders`
   );
 }
+
+/** Cancel all in-memory reminder timers without removing persisted reminders. */
+export function stopReminderScheduler(): void {
+  for (const cancel of activeTimeouts.values()) cancel();
+  activeTimeouts.clear();
+}
