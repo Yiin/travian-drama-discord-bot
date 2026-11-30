@@ -82,6 +82,22 @@ describe("web:dev offline environment", () => {
     expect(existsSync(join(devRoot, "data", "maps", `${hash}.meta.json`))).toBe(true);
   });
 
+  it("seeds def-call landingAt timestamps in Unix seconds within a day of now", async () => {
+    const cookie = await signIn(DEV.users.requester);
+    const res = await app.request(`${S}/def-calls?status=open`, {
+      headers: { Cookie: cookie },
+    });
+    expect(res.status).toBe(200);
+    const calls = (await res.json()) as { id: number; landingAt: number }[];
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const oneDaySec = 24 * 60 * 60;
+    for (const call of calls) {
+      expect(call.landingAt).toBeGreaterThan(nowSec - oneDaySec);
+      expect(call.landingAt).toBeLessThan(nowSec + oneDaySec);
+    }
+  });
+
   it("answers lookup by coords, player name, and player id from the seeded map offline", async () => {
     const httpsSpy = vi.spyOn(https, "get");
     const cookie = await signIn(DEV.users.requester);

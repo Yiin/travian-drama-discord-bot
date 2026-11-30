@@ -234,9 +234,9 @@ export function seedDevRequests(): void {
   addStackRequest(main, 88, 2, 8000, "", u.admin);
   reportStackTroops(main, 1, u.manager, 14600);
   reportStackTroops(main, 2, u.admin, 3100);
-  const minute = 60_000;
-  addDefCall(main, 14, -30, Date.now() + 42 * minute, u.manager, "Ivy", "WW hammer", 30000);
-  addDefCall(main, -5, 60, Date.now() + 4 * minute, u.admin, "Bram");
+  const nowSec = Math.floor(Date.now() / 1000);
+  addDefCall(main, 14, -30, nowSec + 42 * 60, u.manager, "Ivy", "WW hammer", 30000);
+  addDefCall(main, -5, 60, nowSec + 4 * 60, u.admin, "Bram");
   reportDefCallTroops(main, 1, "Kestrel", 18250);
   addPushRequest(main, 2, 2, 2_000_000, u.requester, "Kestrel");
   reportResourcesSent(main, 1, "Bram", 1_250_000);
