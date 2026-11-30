@@ -9,7 +9,7 @@ import fs from "fs";
 import path from "path";
 import { serve } from "@hono/node-server";
 import { createWebApp } from "./app";
-import { createDevClient, createDevDirectory, DEV, seedDevData } from "./dev-fixtures";
+import { createDevClient, createDevDirectory, DEV, seedDevData, seedDevRequests } from "./dev-fixtures";
 import { DEFAULT_PORT } from "./server";
 
 if (process.env.NODE_ENV === "production") {
@@ -22,6 +22,7 @@ const dataRoot = path.resolve(process.env.WEB_DEV_DATA ?? ".web-dev");
 fs.mkdirSync(dataRoot, { recursive: true });
 process.chdir(dataRoot);
 seedDevData();
+seedDevRequests();
 
 const port = Number(process.env.PORT) || DEFAULT_PORT;
 const app = createWebApp({

@@ -1,6 +1,11 @@
 import { ChannelType, PermissionFlagsBits } from "discord.js";
-import { addConfed, getGuildConfig, setConfedSetting, setPermissionRoles, setServerKey } from "../config/guild-config";
+import { addConfed, getGuildConfig, getScopeConfig, setConfedSetting, setPermissionRoles, setServerKey } from "../config/guild-config";
 import { BOT_OWNER_IDS } from "../config/owners";
+import { addRequest as addDefCall, reportTroopsSent as reportDefCallTroops } from "../services/def-calls";
+import { addRequest as addStackRequest, getGuildDefenseData, reportTroopsSent as reportStackTroops } from "../services/defense-requests";
+import { addSitter, setAccount } from "../services/player-accounts";
+import { addPushRequest, reportResourcesSent } from "../services/push-requests";
+import { addScoutRequest } from "../services/scout-requests";
 import { FakeMemberDirectory } from "./directory";
 import { createFakeClient } from "./fake-discord";
 
@@ -86,4 +91,31 @@ export function seedDevData(): void {
   setConfedSetting({ guildId: DEV.guild, confedId: confed.id }, "defenseChannelId", c.confedDefense);
   setPermissionRoles(DEV.guild, "request", [DEV.roles.request]);
   setPermissionRoles(DEV.guild, "manage", [DEV.roles.manage]);
+}
+
+/**
+ * Sample open requests for `npm run web:dev`, so the pages show real counts.
+ * Writes the stores directly: the actions need a map download, which dev runs
+ * may not reach. Only seeds an empty main confed. Tests build their own worlds.
+ */
+export function seedDevRequests(): void {
+  const main = { guildId: DEV.guild };
+  if (getGuildDefenseData(main).requests.length > 0) return;
+  const u = DEV.users;
+  setAccount(DEV.guild, u.requester, "Kestrel");
+  setAccount(DEV.guild, u.manager, "Ivy");
+  setAccount(DEV.guild, u.admin, "Bram");
+  addSitter(DEV.guild, u.manager, ["Kestrel"]);
+  addStackRequest(main, 12, -34, 20000, "anti cav", u.requester);
+  addStackRequest(main, -3, 57, 12000, "", u.manager);
+  addStackRequest(main, 88, 2, 8000, "", u.admin);
+  reportStackTroops(main, 1, u.manager, 14600);
+  reportStackTroops(main, 2, u.admin, 3100);
+  const minute = 60_000;
+  addDefCall(main, 14, -30, Date.now() + 42 * minute, u.manager, "Ivy", "WW hammer", 30000);
+  addDefCall(main, -5, 60, Date.now() + 4 * minute, u.admin, "Bram");
+  reportDefCallTroops(main, 1, "Kestrel", 18250);
+  addPushRequest(main, 2, 2, 2_000_000, u.requester, "Kestrel");
+  reportResourcesSent(main, 1, "Bram", 1_250_000);
+  addScoutRequest(main, { channelId: DEV.channels.scout, x: 101, y: -88, note: "Check for catas", requesterId: u.requester });
 }
