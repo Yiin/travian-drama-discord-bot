@@ -121,4 +121,23 @@ describe("ensureMapData and updateMapData", () => {
     const village = await mapData.getVillageAt("finals", 2, 200);
     expect(village?.villageName).toBe("Capital");
   });
+
+  it("records map download ok and error status on disk", async () => {
+    mockHttpsFailure(new Error("getaddrinfo ENOTFOUND dead.travian.com"));
+    const mapData = await import("../map-data");
+    const mapStatus = await import("../map-status");
+
+    expect(await mapData.ensureMapData("dead")).toBe(false);
+    const failed = mapStatus.getMapDownloadStatus("dead");
+    expect(failed?.status).toBe("error");
+    if (failed?.status === "error") {
+      expect(failed.errorKind).toBe("dns");
+      expect(failed.errorCode).toBe("ENOTFOUND");
+    }
+
+    vi.restoreAllMocks();
+    mockHttpsSuccess(SAMPLE_SQL);
+    expect(await mapData.ensureMapData("dead")).toBe(true);
+    expect(mapStatus.getMapDownloadStatus("dead")?.status).toBe("ok");
+  });
 });

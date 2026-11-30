@@ -12,6 +12,7 @@ import {
 } from "../config/guild-config";
 import { categoryOf, Scope, sameScope, scopeOfChannel } from "../config/scope";
 import { updateMapData } from "../services/map-data";
+import { classifyMapError } from "../services/map-status";
 import { isValidTimezone } from "../utils/time";
 import { normalizeServerKey, isValidServerKey } from "../utils/server-key";
 import { ChannelKind, errors } from "./messages";
@@ -37,7 +38,12 @@ export async function applyServerKey(guildId: string, rawKey: string): Promise<S
     await updateMapData(serverKey);
     return { ok: true, text: `✅ Travian server set to \`${serverKey}\`. Map data downloaded.` };
   } catch (error) {
-    console.error("[Setup] Failed to download map data:", error);
+    const classified = classifyMapError(error);
+    if (classified.kind === "unknown") {
+      console.error("[Setup] Failed to download map data:", error);
+    } else {
+      console.warn(`[Setup] ${serverKey} unreachable (${classified.kind}: ${classified.code})`);
+    }
     return {
       ok: true,
       text: `✅ Travian server set to \`${serverKey}\`. ⚠️ Map data could not be downloaded yet; the bot will retry.`,

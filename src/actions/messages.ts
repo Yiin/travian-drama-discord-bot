@@ -123,6 +123,9 @@ export const errors = {
   mapUnavailable: () =>
     "⚠️ **Map data is not available right now.** Try again in a minute.",
 
+  serverUnreachable: (serverKey: string, sinceDate: string) =>
+    `⚠️ **Server \`${serverKey}\` could not be reached since ${sinceDate}.** Set the new server with ${cmd("setup server")}.`,
+
   adminOnly: () => "⚠️ **Only administrators can do this.**",
 
   permissionDenied: (permission: Permission, roleIds: string[], requesterMay: boolean) => {

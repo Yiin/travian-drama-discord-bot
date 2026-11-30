@@ -43,6 +43,7 @@ import { v2 } from "./panel";
 import { updateGlobalMessage } from "./defense-message";
 import { refreshHubChannel } from "./def-calls-message";
 import { postAccountReminder } from "./account-reminder-message";
+import { getUnreachableSince } from "./map-status";
 
 /**
  * Onboarding panel: one Components V2 container that walks an admin through
@@ -117,9 +118,15 @@ export function setupStatus(config: GuildConfig): SetupStatus {
 /** `✅ Server set · ✅ 2 of 4 channels · ⬜ Timezone (defaults to UTC)` */
 export function buildSetupFooter(config: GuildConfig): string {
   const status = setupStatus(config);
+  const unreachableSince = getUnreachableSince(config.serverKey);
   const mark = (ok: boolean) => (ok ? "✅" : "⬜");
+  const serverPart = !status.server
+    ? "⬜ Server not set"
+    : unreachableSince
+      ? "⚠️ Server unreachable"
+      : "✅ Server set";
   return [
-    `${mark(status.server)} Server ${status.server ? "set" : "not set"}`,
+    serverPart,
     `${mark(status.channelCount > 0)} ${status.channelCount} of ${CHANNEL_KINDS.length} channels`,
     `${mark(status.timezone)} Timezone${status.timezone ? "" : " (defaults to UTC)"}`,
   ].join(" · ");
@@ -150,22 +157,31 @@ function buildConfedSummary(confed: Confed): string {
 
 function buildMainSummary(config: GuildConfig): string {
   const status = setupStatus(config);
+  const unreachableSince = getUnreachableSince(config.serverKey);
   const line = (ok: boolean, label: string, value?: string) =>
     `${ok ? "✅" : "⬜"} **${label}:** ${value ?? "not set"}`;
+  const serverLine = config.serverKey
+    ? `${unreachableSince ? "⚠️" : "✅"} **Travian server:** \`${config.serverKey}\``
+    : line(false, "Travian server");
   const channel = (id?: string) => (id ? `<#${id}>` : undefined);
   const lines = [
     config.confeds?.length ? "**Bot setup** · main confed" : "**Bot setup**",
-    line(status.server, "Travian server", config.serverKey ? `\`${config.serverKey}\`` : undefined),
+    serverLine,
     ...CHANNEL_KINDS.map((kind) =>
       line(status.channels[kind], `${CHANNEL_KIND_LABEL[kind]} channel`, channel(config[CHANNEL_FIELD[kind]] as string | undefined)),
     ),
     line(status.scoutRole, "Scout role", config.scoutRoleId ? `<@&${config.scoutRoleId}>` : "none (optional)"),
     line(status.timezone, "Timezone", config.serverTimezone ? `\`${config.serverTimezone}\`` : "UTC (optional)"),
+  ];
+  if (unreachableSince && config.serverKey) {
+    lines.push("", errors.serverUnreachable(config.serverKey, unreachableSince));
+  }
+  lines.push(
     "",
     buildPermissionSummary(config),
     "",
     buildSetupFooter(config),
-  ];
+  );
   if (!status.complete) {
     lines.push(`Fill the ⬜ items with ${cmd("setup panel")}, or ${cmd("setup server")} and ${cmd("setup channel")}.`);
   }
@@ -194,6 +210,7 @@ export function buildSetupPanel(config: GuildConfig, options: SetupPanelOptions)
   const confed = getConfed(options.scope);
   if (confed) return buildConfedSetupPanel(config, confed, options.scope);
   const status = setupStatus(config);
+  const unreachableSince = getUnreachableSince(config.serverKey);
   const panel = new ContainerBuilder().setAccentColor(0x5865f2);
 
   panel.addTextDisplayComponents(
@@ -203,17 +220,20 @@ export function buildSetupPanel(config: GuildConfig, options: SetupPanelOptions)
   panel.addSeparatorComponents(new SeparatorBuilder());
 
   // 1 · Server
-  panel.addTextDisplayComponents(
-    text(
-      `**1 · Travian server** ${status.server ? `· \`${config.serverKey}\`` : "· not set"}\n-# The game world the bot reads map data from.`,
-    ),
-  );
+  const serverLines = [
+    `**1 · Travian server** ${status.server ? `· \`${config.serverKey}\`` : "· not set"}`,
+    "-# The game world the bot reads map data from.",
+  ];
+  if (unreachableSince && config.serverKey) {
+    serverLines.push(errors.serverUnreachable(config.serverKey, unreachableSince));
+  }
+  panel.addTextDisplayComponents(text(serverLines.join("\n")));
   panel.addActionRowComponents(
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(SETUP_SERVER_BUTTON_ID)
         .setLabel(status.server ? "Change server" : "Set server")
-        .setStyle(status.server ? ButtonStyle.Secondary : ButtonStyle.Primary),
+        .setStyle(status.server && !unreachableSince ? ButtonStyle.Secondary : ButtonStyle.Primary),
     ),
   );
   panel.addSeparatorComponents(new SeparatorBuilder());
@@ -316,14 +336,16 @@ function addScoutRolePicker(panel: ContainerBuilder, config: GuildConfig, scope:
 /** A confed's panel: only what a confed has on its own. Server, timezone and permissions stay on the main panel. */
 function buildConfedSetupPanel(config: GuildConfig, confed: Confed, scope: Scope): ContainerBuilder {
   const status = setupStatus(config);
+  const unreachableSince = getUnreachableSince(config.serverKey);
   const panel = new ContainerBuilder().setAccentColor(0x5865f2);
+  const serverNotice = !status.server
+    ? `\n⚠️ The Travian server is not set yet. Set it on the main panel with ${cmd("setup panel")} outside this category.`
+    : unreachableSince && config.serverKey
+      ? `\n${errors.serverUnreachable(config.serverKey, unreachableSince)}`
+      : "";
   panel.addTextDisplayComponents(
     text(`## ⚙️ Confed setup · ${confed.name}`),
-    text(
-      `Commands run in <#${confed.categoryId}> use these channels. Pick channels inside that category.${
-        status.server ? "" : `\n⚠️ The Travian server is not set yet. Set it on the main panel with ${cmd("setup panel")} outside this category.`
-      }`,
-    ),
+    text(`Commands run in <#${confed.categoryId}> use these channels. Pick channels inside that category.${serverNotice}`),
   );
   panel.addSeparatorComponents(new SeparatorBuilder());
   panel.addTextDisplayComponents(text("**Channels**\n-# Pick one channel per feature. You can start with just one."));

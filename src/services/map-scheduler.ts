@@ -1,5 +1,10 @@
 import { getAllConfiguredServers } from "../config/guild-config";
 import { updateMapData, needsRefresh } from "./map-data";
+import {
+  formatStatusDate,
+  recordMapDownloadFailure,
+  recordMapDownloadSuccess,
+} from "./map-status";
 
 const DAILY_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -19,34 +24,42 @@ function getMsUntilNextUpdate(): number {
   return nextUpdate.getTime() - now.getTime();
 }
 
-async function updateAllServers(): Promise<void> {
+export async function refreshServer(serverKey: string): Promise<void> {
+  try {
+    await updateMapData(serverKey);
+    recordMapDownloadSuccess(serverKey);
+  } catch (error) {
+    const entry = recordMapDownloadFailure(serverKey, error);
+    if (entry.errorKind === "unknown") {
+      console.error(`[MapScheduler] Failed to update ${serverKey}:`, error);
+    } else {
+      console.warn(
+        `[MapScheduler] ${serverKey} unreachable (${entry.errorKind}: ${entry.errorCode}, since ${formatStatusDate(entry.firstFailedAt)})`
+      );
+    }
+  }
+}
+
+export async function updateAllServers(): Promise<void> {
   const servers = getAllConfiguredServers();
   const uniqueKeys = [...new Set(servers.map((s) => s.serverKey))];
 
   console.log(`[MapScheduler] Updating ${uniqueKeys.length} server(s)...`);
 
   for (const serverKey of uniqueKeys) {
-    try {
-      console.log(`[MapScheduler] Updating ${serverKey}...`);
-      await updateMapData(serverKey);
-    } catch (error) {
-      console.error(`[MapScheduler] Failed to update ${serverKey}:`, error);
-    }
+    console.log(`[MapScheduler] Updating ${serverKey}...`);
+    await refreshServer(serverKey);
   }
 }
 
-async function updateStaleServers(): Promise<void> {
+export async function updateStaleServers(): Promise<void> {
   const servers = getAllConfiguredServers();
   const uniqueKeys = [...new Set(servers.map((s) => s.serverKey))];
 
   for (const serverKey of uniqueKeys) {
-    try {
-      if (needsRefresh(serverKey)) {
-        console.log(`[MapScheduler] ${serverKey} is stale, updating...`);
-        await updateMapData(serverKey);
-      }
-    } catch (error) {
-      console.error(`[MapScheduler] Failed to update ${serverKey}:`, error);
+    if (needsRefresh(serverKey)) {
+      console.log(`[MapScheduler] ${serverKey} is stale, updating...`);
+      await refreshServer(serverKey);
     }
   }
 }

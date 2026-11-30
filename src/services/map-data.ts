@@ -4,6 +4,11 @@ import fs from "fs";
 import path from "path";
 import https from "https";
 import { captureSnapshot } from "./population-history";
+import {
+  classifyMapError,
+  recordMapDownloadFailure,
+  recordMapDownloadSuccess,
+} from "./map-status";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const MAPS_DIR = path.join(DATA_DIR, "maps");
@@ -281,43 +286,49 @@ export function updateMapData(serverUrl: string): Promise<void> {
 async function doUpdateMapData(serverUrl: string): Promise<void> {
   console.log(`[MapData] Downloading map.sql from ${serverUrl}...`);
 
-  const sqlContent = await downloadMapSql(serverUrl);
-  console.log(`[MapData] Downloaded ${sqlContent.length} bytes`);
+  try {
+    const sqlContent = await downloadMapSql(serverUrl);
+    console.log(`[MapData] Downloaded ${sqlContent.length} bytes`);
 
-  const villages = parseMapSql(sqlContent);
-  console.log(`[MapData] Parsed ${villages.length} villages`);
+    const villages = parseMapSql(sqlContent);
+    console.log(`[MapData] Parsed ${villages.length} villages`);
 
-  if (villages.length === 0) {
-    throw new Error(`No villages parsed from map.sql for ${serverUrl}`);
+    if (villages.length === 0) {
+      throw new Error(`No villages parsed from map.sql for ${serverUrl}`);
+    }
+
+    // Save raw SQL for record keeping
+    const sqlPath = getMapSqlPath(serverUrl, new Date());
+    const sqlDir = path.dirname(sqlPath);
+    if (!fs.existsSync(sqlDir)) {
+      fs.mkdirSync(sqlDir, { recursive: true });
+    }
+    fs.writeFileSync(sqlPath, sqlContent);
+    console.log(`[MapData] Saved raw SQL to ${sqlPath}`);
+
+    const db = await createDatabase(villages);
+
+    // Close old database if exists
+    const oldDb = dbCache.get(serverUrl);
+    if (oldDb) {
+      oldDb.close();
+    }
+
+    // Save and cache
+    saveDatabase(db, serverUrl);
+    dbCache.set(serverUrl, db);
+    lastUpdated.set(serverUrl, Date.now());
+    lastFailedRefresh.delete(serverUrl);
+
+    // Capture population snapshot for history tracking
+    captureSnapshot(serverUrl, villages);
+
+    recordMapDownloadSuccess(serverUrl);
+    console.log(`[MapData] Database updated for ${serverUrl}`);
+  } catch (error) {
+    recordMapDownloadFailure(serverUrl, error);
+    throw error;
   }
-
-  // Save raw SQL for record keeping
-  const sqlPath = getMapSqlPath(serverUrl, new Date());
-  const sqlDir = path.dirname(sqlPath);
-  if (!fs.existsSync(sqlDir)) {
-    fs.mkdirSync(sqlDir, { recursive: true });
-  }
-  fs.writeFileSync(sqlPath, sqlContent);
-  console.log(`[MapData] Saved raw SQL to ${sqlPath}`);
-
-  const db = await createDatabase(villages);
-
-  // Close old database if exists
-  const oldDb = dbCache.get(serverUrl);
-  if (oldDb) {
-    oldDb.close();
-  }
-
-  // Save and cache
-  saveDatabase(db, serverUrl);
-  dbCache.set(serverUrl, db);
-  lastUpdated.set(serverUrl, Date.now());
-  lastFailedRefresh.delete(serverUrl);
-
-  // Capture population snapshot for history tracking
-  captureSnapshot(serverUrl, villages);
-
-  console.log(`[MapData] Database updated for ${serverUrl}`);
 }
 
 async function getDatabase(serverUrl: string): Promise<Database | null> {
@@ -456,7 +467,12 @@ export async function ensureMapData(serverUrl: string): Promise<boolean> {
       await updateMapData(serverUrl);
       return true;
     } catch (error) {
-      console.error(`[MapData] Failed to ensure map data for ${serverUrl}:`, error);
+      const classified = classifyMapError(error);
+      if (classified.kind === "unknown") {
+        console.error(`[MapData] Failed to ensure map data for ${serverUrl}:`, error);
+      } else {
+        console.warn(`[MapData] ${serverUrl} unreachable (${classified.kind}: ${classified.code})`);
+      }
       return false;
     }
   }
@@ -470,10 +486,17 @@ export async function ensureMapData(serverUrl: string): Promise<boolean> {
       await updateMapData(serverUrl);
     } catch (error) {
       lastFailedRefresh.set(serverUrl, Date.now());
-      console.warn(
-        `[MapData] Failed to refresh map data for ${serverUrl}; using cached data:`,
-        error
-      );
+      const classified = classifyMapError(error);
+      if (classified.kind === "unknown") {
+        console.warn(
+          `[MapData] Failed to refresh map data for ${serverUrl}; using cached data:`,
+          error
+        );
+      } else {
+        console.warn(
+          `[MapData] ${serverUrl} refresh failed (${classified.kind}: ${classified.code}); using cached data`
+        );
+      }
     }
   }
 
