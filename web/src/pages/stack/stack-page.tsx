@@ -11,7 +11,7 @@ import { VillageChip } from "@/components/village-chip";
 import { useAction } from "@/lib/actions";
 import { apiSend } from "@/lib/api";
 import { formatCoords, formatTroops } from "@/lib/format";
-import { stackQuery, toVillage, usePageScope, useServerKey, type StackRequest } from "@/lib/requests";
+import { stackQuery, toVillage, usePageScope, type StackQueue, type StackRequest } from "@/lib/requests";
 import { formatRelative, useNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { EditStackDialog, MoveStackDialog, NewStackDialog } from "./stack-dialogs";
@@ -213,7 +213,6 @@ function StackRow({
   menu: React.ReactNode;
 }) {
   const { base } = usePageScope();
-  const serverKey = useServerKey();
   const run = useAction();
   const now = useNow();
   const remaining = Math.max(0, r.troopsNeeded - r.troopsSent);
@@ -242,7 +241,7 @@ function StackRow({
           </span>
           <div className="grid min-w-0 flex-1 gap-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <VillageChip village={toVillage(r, serverKey)} />
+              <VillageChip village={toVillage(r)} />
               <RequestId id={r.id} />
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
@@ -295,8 +294,7 @@ function StackRow({
   );
 }
 
-function RecentlyCompleted({ rows }: { rows: { id: number; x: number; y: number; completedBy: string }[] }) {
-  const serverKey = useServerKey();
+function RecentlyCompleted({ rows }: { rows: StackQueue["recentlyCompleted"] }) {
   return (
     <section className="mt-8 grid gap-2" aria-labelledby="stack-done">
       <h2 id="stack-done" className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -305,7 +303,7 @@ function RecentlyCompleted({ rows }: { rows: { id: number; x: number; y: number;
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {rows.map((r) => (
           <li key={r.id} className="flex min-w-0 items-center gap-2 rounded-md border bg-card/60 px-3 py-2 text-sm">
-            <VillageChip village={toVillage({ x: r.x, y: r.y, village: null }, serverKey)} />
+            <VillageChip village={toVillage({ ...r, village: null })} />
             <RequestId id={r.id} />
             <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
               {/^\d+$/.test(r.completedBy) ? <Person userId={r.completedBy} quiet className="text-xs" /> : "Marked done"}

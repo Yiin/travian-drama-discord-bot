@@ -5,6 +5,7 @@ import { setupStatus } from "../../services/setup-panel";
 import { getGuildPlayerData } from "../../services/player-accounts";
 import { getSession, avatarUrl } from "../session";
 import { permissionHints, visibleConfeds } from "../context";
+import { resolveUsers } from "../directory";
 import { HEARTBEAT_MS, RECHECK_MS } from "../events";
 import { webError, webErrors } from "../result";
 import type { GuildEnv, ScopedEnv, SessionEnv } from "../env";
@@ -34,6 +35,7 @@ export const api = new Hono<SessionEnv>()
         id: guild.id,
         name: guild.name,
         iconUrl: guild.iconURL({ size: 64 }),
+        timezone: config.serverTimezone ?? null,
         roles,
         setup: { canFinish: status.canFinish, complete: status.complete },
         confeds: visibleConfeds(member, config),
@@ -72,26 +74,33 @@ export const api = new Hono<SessionEnv>()
 const PICKER_LIMIT = 25;
 
 /** `G/members?q=`: the member picker. Members whose linked account matches come first, then a name search. */
-export const guild = new Hono<GuildEnv>().get("/members", async (c) => {
-  const { deps, member } = c.var;
-  const q = (c.req.query("q") ?? "").trim().toLowerCase();
-  if (!q) return c.json([]);
-  const accounts = getGuildPlayerData(member.guildId).accounts;
-  const accountOf = new Map<string, string>();
-  for (const [name, ids] of Object.entries(accounts)) for (const id of ids) accountOf.set(id, name);
+export const guild = new Hono<GuildEnv>()
+  .get("/members", async (c) => {
+    const { deps, member } = c.var;
+    const q = (c.req.query("q") ?? "").trim().toLowerCase();
+    if (!q) return c.json([]);
+    const accounts = getGuildPlayerData(member.guildId).accounts;
+    const accountOf = new Map<string, string>();
+    for (const [name, ids] of Object.entries(accounts)) for (const id of ids) accountOf.set(id, name);
 
-  const linkedIds = [...accountOf].filter(([, name]) => name.toLowerCase().includes(q)).map(([id]) => id);
-  const linked = await Promise.all(linkedIds.slice(0, PICKER_LIMIT).map((id) => deps.directory.member(member.guildId, id)));
-  const searched = await deps.directory.search(member.guildId, q, PICKER_LIMIT);
-  const seen = new Set<string>();
-  const out = [];
-  for (const m of [...linked, ...searched]) {
-    if (!m || seen.has(m.userId) || out.length >= PICKER_LIMIT) continue;
-    seen.add(m.userId);
-    out.push({ id: m.userId, username: m.username, displayName: m.displayName, avatarUrl: m.avatarUrl, account: accountOf.get(m.userId) ?? null });
-  }
-  return c.json(out);
-});
+    const linkedIds = [...accountOf].filter(([, name]) => name.toLowerCase().includes(q)).map(([id]) => id);
+    const linked = await Promise.all(linkedIds.slice(0, PICKER_LIMIT).map((id) => deps.directory.member(member.guildId, id)));
+    const searched = await deps.directory.search(member.guildId, q, PICKER_LIMIT);
+    const seen = new Set<string>();
+    const out = [];
+    for (const m of [...linked, ...searched]) {
+      if (!m || seen.has(m.userId) || out.length >= PICKER_LIMIT) continue;
+      seen.add(m.userId);
+      out.push({ id: m.userId, username: m.username, displayName: m.displayName, avatarUrl: m.avatarUrl, account: accountOf.get(m.userId) ?? null });
+    }
+    return c.json(out);
+  })
+  /** `G/users?ids=1,2`: names and avatars for the Discord IDs that request reads return. Unknown IDs are left out. */
+  .get("/users", async (c) => {
+    const { deps, member } = c.var;
+    const ids = (c.req.query("ids") ?? "").split(",").filter((id) => /^\d{1,20}$/.test(id));
+    return c.json(await resolveUsers(deps.directory, member.guildId, ids));
+  });
 
 /** `S/me`: permission hints for the UI. */
 export const scoped = new Hono<ScopedEnv>().get("/me", (c) => c.json(permissionHints(c.var.ctx)));

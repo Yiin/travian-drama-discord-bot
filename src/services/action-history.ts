@@ -311,7 +311,7 @@ export function undoAction(scope: Scope, actionId: number): UndoResult {
         markUndone(scope, actionId);
         return {
           success: true,
-          message: `Undone: request ${coordsStr} restored as #${result.requestId} (${restoredRequest.troopsSent}/${restoredRequest.troopsNeeded}).`,
+          message: `Undone: request ${coordsStr} restored as #${result.requestId} (${formatTroops(restoredRequest.troopsSent)}/${formatTroops(restoredRequest.troopsNeeded)}).`,
           requestId: result.requestId,
         };
       }
@@ -342,14 +342,14 @@ export function undoAction(scope: Scope, actionId: number): UndoResult {
       if (subtractResult.success && subtractResult.request) {
         return {
           success: true,
-          message: `Undone: ${troops} troops subtracted from ${coordsStr}. Progress: ${subtractResult.request.troopsSent}/${subtractResult.request.troopsNeeded}.`,
+          message: `Undone: ${formatTroops(troops)} troops subtracted from ${coordsStr}. Progress: ${formatTroops(subtractResult.request.troopsSent)}/${formatTroops(subtractResult.request.troopsNeeded)}.`,
           requestId: action.requestId,
         };
       }
 
       return {
         success: true,
-        message: `Undone: ${troops} troops cancellation.`,
+        message: `Undone: ${formatTroops(troops)} troops cancellation.`,
       };
     }
 
@@ -488,7 +488,7 @@ export function undoAction(scope: Scope, actionId: number): UndoResult {
       if (subtractResult.success && subtractResult.request) {
         return {
           success: true,
-          message: `Undone: ${formatResources(resources)} resources subtracted from ${coordsStr}. Progress: ${subtractResult.request.resourcesSent}/${subtractResult.request.resourcesNeeded}.`,
+          message: `Undone: ${formatResources(resources)} resources subtracted from ${coordsStr}. Progress: ${formatResources(subtractResult.request.resourcesSent)}/${formatResources(subtractResult.request.resourcesNeeded)}.`,
           requestId: action.requestId,
         };
       }

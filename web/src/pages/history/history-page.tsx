@@ -33,8 +33,8 @@ const col = createColumnHelper<HistoryRow>();
 export function HistoryPage() {
   const { guildId, confed } = usePageScope();
   const { myUserId } = useRights();
-  const people = usePeople();
   const query = useQuery(historyQuery(guildId, confed));
+  const people = usePeople(query.data?.map((r) => r.userId));
   const [filter, setFilter] = useState<Filter>("all");
   const all = query.data ?? [];
   const rows = all.filter((r) =>

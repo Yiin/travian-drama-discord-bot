@@ -8,7 +8,7 @@ import { Countdown, TimeDisplay } from "@/components/time-display";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { VillageChip } from "@/components/village-chip";
-import { fromUnix, scoutsQuery, toVillage, usePageScope, useServerKey, type Scout, type ScoutStatus } from "@/lib/requests";
+import { fromUnix, scoutsQuery, toVillage, usePageScope, type Scout, type ScoutStatus } from "@/lib/requests";
 import { formatRelative, useNow } from "@/lib/time";
 import { GoingDialog, NewScoutDialog, ResultDialog } from "./scout-dialogs";
 
@@ -78,7 +78,6 @@ export function ScoutPage({ openNew, onNewHandled }: { openNew?: boolean; onNewH
 }
 
 function ScoutCard({ scout: s }: { scout: Scout }) {
-  const serverKey = useServerKey();
   const { myUserId } = useRights();
   const now = useNow();
   const [dialog, setDialog] = useState<"going" | "result" | null>(null);
@@ -90,7 +89,7 @@ function ScoutCard({ scout: s }: { scout: Scout }) {
     <article className="grid content-start gap-3 rounded-lg border bg-card p-3 shadow-card sm:p-4">
       <header className="grid gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <VillageChip village={toVillage(s, serverKey)} />
+          <VillageChip village={toVillage(s)} />
           <span className="font-mono text-xs text-muted-foreground">{s.label}</span>
           {isOpen ? null : <Badge tone="done">Done</Badge>}
         </div>

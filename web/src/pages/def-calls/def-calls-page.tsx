@@ -13,7 +13,7 @@ import { VillageChip } from "@/components/village-chip";
 import { useAction } from "@/lib/actions";
 import { apiSend } from "@/lib/api";
 import { formatCoords, formatTroops } from "@/lib/format";
-import { defCallsQuery, fromUnix, toVillage, usePageScope, usePeople, useServerKey, type DefCall, type DefCallStatus } from "@/lib/requests";
+import { defCallsQuery, fromUnix, toVillage, usePageScope, usePeople, type DefCall, type DefCallStatus } from "@/lib/requests";
 import { formatRelative, useNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { NewDefCallDialog } from "./def-call-dialog";
@@ -91,7 +91,6 @@ export function DefCallsPage({ openNew, onNewHandled }: { openNew?: boolean; onN
 }
 
 function DefCallRow({ call: c, onOpen }: { call: DefCall; onOpen: () => void }) {
-  const serverKey = useServerKey();
   const now = useNow();
   const landing = fromUnix(c.landingAt);
   const urgent = c.status === "open" && landing - now < URGENT_MS && landing > now;
@@ -105,7 +104,7 @@ function DefCallRow({ call: c, onOpen }: { call: DefCall; onOpen: () => void }) 
     >
       <div className="grid min-w-0 gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <VillageChip village={toVillage(c, serverKey)} className="relative z-10" />
+          <VillageChip village={toVillage(c)} className="relative z-10" />
           <RequestId id={c.id} />
           {c.status !== "open" ? <Badge tone={TONE[c.status]}>{c.status === "landed" ? "Landed" : "Closed"}</Badge> : null}
         </div>
@@ -130,7 +129,6 @@ function DefCallSheet({ call: c }: { call: DefCall }) {
   const { base } = usePageScope();
   const rights = useRights();
   const people = usePeople();
-  const serverKey = useServerKey();
   const run = useAction();
   const now = useNow();
   const [closing, setClosing] = useState(false);
@@ -146,7 +144,7 @@ function DefCallSheet({ call: c }: { call: DefCall }) {
           <Badge tone={TONE[c.status]}>{c.status === "open" ? "Open" : c.status === "landed" ? "Landed" : "Closed"}</Badge>
         </span>
       }
-      description={<VillageChip village={toVillage(c, serverKey)} className="mt-1" />}
+      description={<VillageChip village={toVillage(c)} className="mt-1" />}
     >
       <section className="grid gap-3 rounded-lg border bg-card p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

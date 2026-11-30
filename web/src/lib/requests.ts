@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import type { VillageInfo } from "@/components/village-chip";
 import { apiGet, guildPath, scopePath, type rpc } from "./api";
@@ -32,6 +32,8 @@ export interface PlayerPushStats {
 }
 type Accounts = InferResponseType<Guild["accounts"]["$get"], 200>;
 type Lookup = InferResponseType<Guild["lookup"]["$get"], 200>;
+type Users = InferResponseType<Guild["users"]["$get"], 200>;
+type UserSummary = Users[string];
 
 const scoped = (guildId: string, confed: string, rest: string) => `${scopePath(guildId, confed)}/${rest}`;
 
@@ -130,14 +132,44 @@ export interface Person {
   account: string | null;
 }
 
+/** `G/users?ids=` answers at most this many IDs (`MAX_RESOLVED_USERS`). */
+const USERS_PER_CALL = 100;
+const userBatches = new Map<string, { ids: Set<string>; users: Promise<Users> }>();
+
+/** One member's name, batched: every lookup started in the same tick goes out as one `G/users` call. */
+function loadUser(guildId: string, userId: string): Promise<UserSummary | null> {
+  let batch = userBatches.get(guildId);
+  if (!batch || batch.ids.size >= USERS_PER_CALL) {
+    const ids = new Set<string>();
+    const users = new Promise((resolve) => setTimeout(resolve, 0)).then(() => {
+      if (userBatches.get(guildId)?.ids === ids) userBatches.delete(guildId);
+      return apiGet<Users>(`${guildPath(guildId)}/users?ids=${[...ids].join(",")}`);
+    });
+    batch = { ids, users };
+    userBatches.set(guildId, batch);
+  }
+  batch.ids.add(userId);
+  return batch.users.then((users) => users[userId] ?? null);
+}
+
+export function userQuery(guildId: string, userId: string) {
+  return queryOptions({
+    queryKey: ["users", guildId, userId],
+    queryFn: () => loadUser(guildId, userId),
+    staleTime: 5 * 60_000,
+  });
+}
+
 /**
- * Names for the Discord IDs the request reads return.
- * shortcut: built from `G/accounts`, so only members with a linked account (or a sitter seat) have a name;
- * others show as "Unknown member". Switch to `G/users?ids=` when travian-drama-discord-bot-9w8.11 lands.
+ * Names for the Discord IDs the request reads return. Pass the IDs the page shows;
+ * members who left the server show as "Unknown member".
  */
-export function usePeople() {
+export function usePeople(userIds: string[] = []) {
   const { guildId } = usePageScope();
   const { data } = useQuery(accountsQuery(guildId));
+  const unique = [...new Set(userIds)];
+  const users = useQueries({ queries: unique.map((id) => userQuery(guildId, id)) });
+  const userOf = new Map(unique.map((id, i) => [id, users[i].data ?? null]));
   const accountOf = new Map<string, string>();
   const ownersOf = new Map<string, string[]>();
   for (const player of data?.players ?? []) {
@@ -146,7 +178,7 @@ export function usePeople() {
   }
   return {
     person(userId: string): Person {
-      const user = data?.users[userId];
+      const user = userOf.get(userId) ?? data?.users[userId];
       return { name: user?.displayName ?? accountOf.get(userId) ?? "Unknown member", avatarUrl: user?.avatarUrl ?? null, account: accountOf.get(userId) ?? null };
     },
     /** The Discord members who own an in-game account (for crediting a contributor row). */
@@ -162,17 +194,22 @@ export function usePeople() {
   };
 }
 
-/** The server key, for map links. shortcut: read from `G/lookup`; rows carry their own links after -9w8.11. */
+/** The server key, for map links on rows that carry none (push stats, recently completed) and report-link hints. */
 export function useServerKey(): string | null {
   const { guildId } = usePageScope();
   const { data } = useQuery({ ...lookupQuery(guildId, ""), staleTime: 30 * 60_000 });
   return data?.serverKey ?? null;
 }
 
-type VillageRow = { x: number; y: number; village: { villageName: string; playerName: string; allianceName: string; population: number } | null };
+type VillageRow = {
+  x: number;
+  y: number;
+  village: { villageName: string; playerName: string; allianceName: string; population: number; rallyUrl?: string } | null;
+  mapUrl?: string | null;
+};
 
-/** A request row's coordinates and map data as a `VillageChip` value. */
-export function toVillage(row: VillageRow, serverKey: string | null): VillageInfo {
+/** A request row's coordinates and map data as a `VillageChip` value. Rows from the request reads carry their own links. */
+export function toVillage(row: VillageRow, serverKey: string | null = null): VillageInfo {
   const v = row.village;
   return {
     x: row.x,
@@ -181,7 +218,8 @@ export function toVillage(row: VillageRow, serverKey: string | null): VillageInf
     player: v?.playerName,
     alliance: v?.allianceName || undefined,
     population: v?.population,
-    mapUrl: serverKey ? `https://${serverKey}.travian.com/karte.php?x=${row.x}&y=${row.y}` : undefined,
+    rallyUrl: v?.rallyUrl,
+    mapUrl: row.mapUrl ?? (serverKey ? `https://${serverKey}.travian.com/karte.php?x=${row.x}&y=${row.y}` : undefined),
   };
 }
 

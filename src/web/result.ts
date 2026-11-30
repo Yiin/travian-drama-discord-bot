@@ -97,7 +97,8 @@ export function actionEnvelope(context: ActionContext, result: ActionSuccess | P
   const confirm = result.confirmText ?? asConfirm(result.actionText);
   return {
     ok: true,
-    actionId: result.actionId,
+    // Same rule as confirmation(): only a recorded action (id > 0) gets an Undo button.
+    actionId: result.actionId > 0 ? result.actionId : undefined,
     confirm,
     audit: result.actionText,
     mentions: resolveMentions(context.client, context.guildId, [confirm, result.actionText]),

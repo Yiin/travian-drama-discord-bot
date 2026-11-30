@@ -175,6 +175,18 @@ describe("api", () => {
     expect(manager[0].roles.map((r) => r.name)).toEqual(["Officers", "Requesters"]);
   });
 
+  it("gives every member the server's time zone", async () => {
+    const app = makeApp();
+    const cookie = await signIn(app, DEV.users.plain);
+    const zone = async () =>
+      ((await (await app.request("/api/me/guilds", { headers: { Cookie: cookie } })).json()) as { timezone: string | null }[])[0].timezone;
+    setServerTimezone(DEV.guild, null);
+    expect(await zone()).toBeNull();
+    setServerTimezone(DEV.guild, "Europe/Vilnius");
+    expect(await zone()).toBe("Europe/Vilnius");
+    setServerTimezone(DEV.guild, null);
+  });
+
   it("gives 404 for a hidden confed, an unknown confed and a foreign guild", async () => {
     const app = makeApp();
     const cookie = await signIn(app, DEV.users.plain);

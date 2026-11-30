@@ -197,7 +197,7 @@ export async function executeUndoAction(
 
   return {
     success: true,
-    actionId, // Using the same actionId for reference
+    actionId: 0, // An undo is not itself undoable, so no Undo button.
     actionText,
     confirmText,
     description,

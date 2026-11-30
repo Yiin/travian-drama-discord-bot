@@ -13,7 +13,7 @@ import { VillageChip } from "@/components/village-chip";
 import { useAction } from "@/lib/actions";
 import { apiSend } from "@/lib/api";
 import { formatCoords, formatResources } from "@/lib/format";
-import { pushesQuery, toVillage, usePageScope, usePeople, useServerKey, type Push } from "@/lib/requests";
+import { pushesQuery, toVillage, usePageScope, usePeople, type Push } from "@/lib/requests";
 import { formatRelative, useNow } from "@/lib/time";
 import { EditPushDialog, NewPushDialog, TransferContributionDialog } from "./push-dialogs";
 import { PushStats } from "./push-stats";
@@ -99,14 +99,13 @@ function StatusBadge({ push }: { push: Push }) {
 }
 
 function PushRow({ push: p, onOpen }: { push: Push; onOpen: () => void }) {
-  const serverKey = useServerKey();
   const now = useNow();
   const top = p.contributors.slice(0, 3);
   return (
     <article className="relative grid gap-3 rounded-lg border bg-card p-3 shadow-card transition-colors sm:grid-cols-[minmax(0,1fr)_14rem_auto] sm:items-center sm:gap-4 sm:p-4 [@media(hover:hover)]:hover:border-ring/50">
       <div className="grid min-w-0 gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <VillageChip village={toVillage(p, serverKey)} className="relative z-10" />
+          <VillageChip village={toVillage(p)} className="relative z-10" />
           <RequestId id={p.id} />
           <StatusBadge push={p} />
         </div>
@@ -134,7 +133,6 @@ function PushSheet({ push: p, onDeleted }: { push: Push; onDeleted: () => void }
   const { base } = usePageScope();
   const rights = useRights();
   const people = usePeople();
-  const serverKey = useServerKey();
   const run = useAction();
   const now = useNow();
   const [dialog, setDialog] = useState<"edit" | "transfer" | "close" | "delete" | null>(null);
@@ -152,7 +150,7 @@ function PushSheet({ push: p, onDeleted }: { push: Push; onDeleted: () => void }
           {isOpen && !p.completed ? <Badge tone="open">Open</Badge> : <StatusBadge push={p} />}
         </span>
       }
-      description={<VillageChip village={toVillage(p, serverKey)} className="mt-1" />}
+      description={<VillageChip village={toVillage(p)} className="mt-1" />}
     >
       <section className="grid gap-3 rounded-lg border bg-card p-3">
         <div className="flex items-end gap-2">

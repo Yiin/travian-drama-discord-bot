@@ -45,7 +45,7 @@ export function RequestId({ id, prefix = "", className }: { id: number | string;
 
 /** Avatar and name for a Discord member. */
 export function Person({ userId, className, quiet }: { userId: string; className?: string; quiet?: boolean }) {
-  const people = usePeople();
+  const people = usePeople([userId]);
   const p = people.person(userId);
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", quiet && "text-muted-foreground", className)}>

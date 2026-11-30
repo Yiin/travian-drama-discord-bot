@@ -604,7 +604,8 @@ describe("request mutations: web equals Discord", () => {
     if (c.expect === "ok") {
       expect(direct).toMatchObject({ success: true });
       expect(web.json.ok).toBe(true);
-      expect(web.json.actionId).toBe("actionId" in direct ? direct.actionId : undefined);
+      // Only a recorded action (id > 0) offers Undo, as in Discord's confirmation().
+      expect(web.json.actionId).toBe("actionId" in direct && direct.actionId > 0 ? direct.actionId : undefined);
     } else {
       const error = c.expect.error(ctx);
       expect(error).toBeTruthy();
@@ -753,6 +754,39 @@ describe("request reads", () => {
       [1, true],
     ]);
     expect((await call("requester", "GET", `${S}/history?limit=1`)).json).toHaveLength(1);
+  });
+
+  it("gives every request row its map link and rally-point link", async () => {
+    freshWorld();
+    await stackBy("requester", "10|20")();
+    const [row] = (await call("plain", "GET", `${S}/stack`)).json.requests;
+    expect(row.mapUrl).toBe("https://ts31.x3.europe.travian.com/karte.php?x=10&y=20");
+    expect(row.village).toMatchObject({
+      villageName: "V10",
+      targetMapId: 1,
+      rallyUrl: "https://ts31.x3.europe.travian.com/build.php?id=39&eventType=1&tt=2&targetMapId=1&gid=16",
+    });
+  });
+
+  it("names the members a request read mentions", async () => {
+    freshWorld();
+    const ids = [MEMBERS.requester.userId, MEMBERS.manager.userId, "999999999999999999", "<script>"].join(",");
+    const { status, json } = await call("plain", "GET", `/api/g/${DEV.guild}/users?ids=${encodeURIComponent(ids)}`);
+    expect(status).toBe(200);
+    expect(Object.keys(json).sort()).toEqual([MEMBERS.manager.userId, MEMBERS.requester.userId].sort());
+    expect(Object.keys(json[MEMBERS.requester.userId]).sort()).toEqual(["avatarUrl", "displayName", "username"]);
+    expect((await call("plain", "GET", `/api/g/${DEV.guild}/users`)).json).toEqual({});
+  });
+
+  it("answers an undo with formatted numbers and no Undo of its own", async () => {
+    freshWorld();
+    await pushBy("requester")();
+    await pushSent("plain", 1000)();
+    const { status, json } = await call("plain", "POST", `${S}/history/2/undo`);
+    expect(status).toBe(200);
+    expect(json.ok).toBe(true);
+    expect(json.actionId).toBeUndefined();
+    expect(json.confirm).toContain("Progress: 0/100k.");
   });
 
   it("gives the overview: open counts, my items, activity", async () => {

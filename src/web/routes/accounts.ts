@@ -16,17 +16,9 @@ import { getGuildConfig } from "../../config/guild-config";
 import { mainScope } from "../../config/scope";
 import { queryAccounts } from "../../queries/accounts";
 import { contextFromMember } from "../context";
-import type { MemberDirectory } from "../directory";
+import { resolveUsers } from "../directory";
 import type { GuildEnv } from "../env";
 import { actionEnvelope, resolveMentions, webError, type ActionEnvelope } from "../result";
-
-interface UserSummary {
-  username: string;
-  displayName: string;
-  avatarUrl: string | null;
-}
-
-const MAX_RESOLVED_USERS = 100;
 
 function guildContext(c: Context<GuildEnv>): ActionContext {
   return {
@@ -53,24 +45,6 @@ function jsonBody<T extends z.ZodType>(schema: T) {
   });
 }
 
-async function resolveUsers(
-  directory: MemberDirectory,
-  guildId: string,
-  userIds: string[]
-): Promise<Record<string, UserSummary>> {
-  const unique = [...new Set(userIds)].slice(0, MAX_RESOLVED_USERS);
-  const resolved = await Promise.all(unique.map((id) => directory.member(guildId, id).catch(() => null)));
-  const out: Record<string, UserSummary> = {};
-  for (const [i, member] of resolved.entries()) {
-    if (!member) continue;
-    out[unique[i]] = {
-      username: member.username,
-      displayName: member.displayName,
-      avatarUrl: member.avatarUrl,
-    };
-  }
-  return out;
-}
 
 const unlinkQuery = validator("query", (value) => ({
   userId: typeof value.userId === "string" ? value.userId : undefined,

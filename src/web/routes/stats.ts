@@ -15,17 +15,9 @@ import {
   queryVillageStats,
 } from "../../queries/stats";
 import { parseCoords } from "../../utils/parse-coords";
-import type { MemberDirectory } from "../directory";
+import { resolveUsers } from "../directory";
 import type { ScopedEnv } from "../env";
 import { actionEnvelope, resolveMentions, webError, type ActionEnvelope } from "../result";
-
-interface UserSummary {
-  username: string;
-  displayName: string;
-  avatarUrl: string | null;
-}
-
-const MAX_RESOLVED_USERS = 100;
 
 function scopedContext(c: Context<ScopedEnv>): ActionContext {
   return { ...c.var.ctx, surface: "web" };
@@ -49,24 +41,6 @@ function jsonBody<T extends z.ZodType>(schema: T) {
   });
 }
 
-async function resolveUsers(
-  directory: MemberDirectory,
-  guildId: string,
-  userIds: string[]
-): Promise<Record<string, UserSummary>> {
-  const unique = [...new Set(userIds)].slice(0, MAX_RESOLVED_USERS);
-  const resolved = await Promise.all(unique.map((id) => directory.member(guildId, id).catch(() => null)));
-  const out: Record<string, UserSummary> = {};
-  for (const [i, member] of resolved.entries()) {
-    if (!member) continue;
-    out[unique[i]] = {
-      username: member.username,
-      displayName: member.displayName,
-      avatarUrl: member.avatarUrl,
-    };
-  }
-  return out;
-}
 
 function parseTimestampParam(raw: string | undefined): { ok: true; value?: number } | { ok: false } {
   if (raw === undefined || raw === "") return { ok: true };

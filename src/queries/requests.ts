@@ -3,7 +3,7 @@ import type { ActionContext } from "../actions/types";
 import { getActionDescription, getRecentActions, type Action } from "../services/action-history";
 import { getAllRequests as getDefCalls, type DefCallRequest } from "../services/def-calls";
 import { getGuildDefenseData } from "../services/defense-requests";
-import { getMapLink, getVillageAt } from "../services/map-data";
+import { getMapLink, getRallyPointLink, getVillageAt } from "../services/map-data";
 import { getAccountForUser, getGuildPlayerData } from "../services/player-accounts";
 import { getAllPushRequests, type PushRequest } from "../services/push-requests";
 import { formatScoutId, getAllScoutRequests, type ScoutRequest } from "../services/scout-requests";
@@ -18,6 +18,9 @@ export interface Village {
   playerName: string;
   allianceName: string;
   population: number;
+  targetMapId: number;
+  /** Opens the send-troops screen in game, as the Discord `Send` button does. */
+  rallyUrl: string;
 }
 
 /** Village at the coordinates from the map snapshot, or null when unknown or the map is not loaded. */
@@ -30,11 +33,20 @@ async function villageAt(serverKey: string | undefined, x: number, y: number): P
     playerName: village.playerName,
     allianceName: village.allianceName,
     population: village.population,
+    targetMapId: village.targetMapId,
+    rallyUrl: getRallyPointLink(serverKey, village.targetMapId, 1),
   };
 }
 
+/** Rows with their village and a map link (the link needs only the server key, so it is there even when the village is unknown). */
 function withVillages<T extends { x: number; y: number }>(serverKey: string | undefined, rows: T[]) {
-  return Promise.all(rows.map(async (row) => ({ ...row, village: await villageAt(serverKey, row.x, row.y) })));
+  return Promise.all(
+    rows.map(async (row) => ({
+      ...row,
+      village: await villageAt(serverKey, row.x, row.y),
+      mapUrl: serverKey ? getMapLink(serverKey, row) : null,
+    }))
+  );
 }
 
 function threadUrl(guildId: string, channelId: string | undefined): string | null {
@@ -49,7 +61,7 @@ export async function getStackQueue(context: ActionContext) {
   const requests = data.requests.map((r, i) => ({ ...r, note: r.message, position: i + 1 }));
   return {
     requests: await withVillages(context.config.serverKey, requests),
-    recentlyCompleted: data.recentlyCompleted,
+    recentlyCompleted: data.recentlyCompleted.map((r) => ({ ...r, mapUrl: context.config.serverKey ? getMapLink(context.config.serverKey, r) : null })),
   };
 }
 
@@ -198,8 +210,7 @@ export async function getOverview(context: ActionContext) {
   const scouts = getAllScoutRequests(scope).filter((s) => s.status === "open");
   const account = getAccountForUser(guildId, userId);
   const key = config.serverKey;
-  const top = async <T extends { x: number; y: number }>(rows: T[]) =>
-    (await withVillages(key, rows.slice(0, OVERVIEW_ROWS))).map((row) => ({ ...row, mapUrl: key ? getMapLink(key, row) : null }));
+  const top = <T extends { x: number; y: number }>(rows: T[]) => withVillages(key, rows.slice(0, OVERVIEW_ROWS));
   return {
     counts: { stack: stack.length, defCalls: defCalls.length, pushes: pushes.length, scouts: scouts.length },
     stack: await top(

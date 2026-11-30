@@ -133,3 +133,27 @@ export class FakeMemberDirectory implements MemberDirectory {
       .slice(0, limit);
   }
 }
+
+export interface UserSummary {
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export const MAX_RESOLVED_USERS = 100;
+
+/** Names and avatars for up to `MAX_RESOLVED_USERS` IDs. Members who left the server are missing from the result. */
+export async function resolveUsers(
+  directory: MemberDirectory,
+  guildId: string,
+  userIds: string[]
+): Promise<Record<string, UserSummary>> {
+  const unique = [...new Set(userIds)].slice(0, MAX_RESOLVED_USERS);
+  const resolved = await Promise.all(unique.map((id) => directory.member(guildId, id).catch(() => null)));
+  const out: Record<string, UserSummary> = {};
+  for (const [i, member] of resolved.entries()) {
+    if (!member) continue;
+    out[unique[i]] = { username: member.username, displayName: member.displayName, avatarUrl: member.avatarUrl };
+  }
+  return out;
+}
