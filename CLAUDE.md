@@ -13,6 +13,7 @@ npm run web:dev      # Web dashboard with a fake Discord client and seeded data,
 npm run web:install  # Install the web app's own packages (web/, npm)
 npm run web:build    # Build the web app into web/dist (the bot serves it)
 npm run web:test     # Type-check and test the web app
+npm run web:e2e      # Build web/ and run Playwright smoke + coverage suite against web:dev
 npm run web:help     # Regenerate web/src/generated/help.json after changing a command
 npm test             # Run all vitest tests
 npx vitest run path/to/file.test.ts   # Run a single test file
@@ -123,6 +124,20 @@ A separate npm package: Vite, React 19, TanStack Router (file routes in `web/src
 - `web/src/lib/actions.tsx`: `useAction()` runs a mutation and shows the result as a toast, with Undo or the error's fix button. Use it for every mutation.
 - `web/src/lib/format.ts` ports `src/utils/format.ts`; `DiscordText` renders the actions' own Discord markdown. Never write new UI text for an action result.
 - Pages: each page lane fills its own route file. Request pages read `?new=1` (`validateNewRequest`) to open their request dialog.
+
+#### Running the Playwright E2E suite on a fleet host
+
+The browser suite lives in `web/e2e/` (`smoke.spec.ts` at desktop 1280×800 and mobile 390×844 with live SSE checks across two browser contexts, plus `coverage.spec.ts` walking `web/e2e/coverage.ts`). It builds `web/dist` and launches `src/web/dev-server.ts` against a fresh temp `WEB_DEV_DATA` directory — no Discord token or OAuth secret needed.
+
+On a fleet host (take a `light` lease with `dev-hosts`; in a Spark container run in place):
+
+```bash
+npm ci && npm run web:install
+npx --no-install --prefix web playwright install chromium < /dev/null
+npm run web:e2e
+```
+
+If `~/.cache/ms-playwright` is mounted read-only inside a container, install and run with `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-browsers`. Set `E2E_PORT` if port 3100 is busy. The mobile run writes 390 px review screenshots and an `index.html` gallery to `.review/wd-e2e/` (not committed).
 
 ### Travian server key format
 
