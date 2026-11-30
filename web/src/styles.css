@@ -139,6 +139,11 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    /* Keyboard focus and scroll-into-view stop clear of the sticky header and, below lg, the tab bar. */
+    scroll-padding-top: 4.5rem;
+    @media (width < 64rem) {
+      scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    }
   }
   body {
     background: var(--color-background);

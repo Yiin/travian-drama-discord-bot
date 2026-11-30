@@ -58,8 +58,8 @@ test.describe.serial("web dashboard end-to-end smoke", () => {
       if (isMobile) await captureMobileShot(page, slug, label);
     };
 
-    // On 390px viewports, Sonner's bottom toast (bottom: 80px, 8s duration) sits directly over
-    // the bottom-most row of a list right after creating an item. Wait for it to clear before tapping.
+    // On 390px viewports the toast drops from the top and covers the header for 8s.
+    // Wait for it to clear so full-page review shots show the page alone.
     const clearMobileToast = async (page: Page) => {
       if (!isMobile) return;
       await page.mouse.move(10, 10);
@@ -187,7 +187,7 @@ test.describe.serial("web dashboard end-to-end smoke", () => {
         await expect(actorCall).toContainText(coords.defName);
         await expect(watcherCall).toBeVisible();
 
-        // Wait for creation toast to clear on 390px before full-page snap and tapping bottom card
+        // Wait for the creation toast to clear on 390px before the full-page snap
         await clearMobileToast(actor);
         await snap(actor, "05-def-calls", "Def calls");
 
