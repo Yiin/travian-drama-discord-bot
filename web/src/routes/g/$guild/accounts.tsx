@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "@/components/page-stub";
+import { AccountsPage } from "@/pages/accounts/accounts-page";
 
-// shortcut: placeholder until the page lane fills this file.
+/** Accounts (design "UX outline"): linked game accounts, sitters and who is not playing. */
 export const Route = createFileRoute("/g/$guild/accounts")({
-  component: () => <PageStub page="accounts" description="Linked game accounts and their sitters." />,
+  component: AccountsPage,
 });
