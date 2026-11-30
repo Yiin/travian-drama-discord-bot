@@ -1,0 +1,11 @@
+/*
+ * Chart mark colors (dataviz skill, validated with validate_palette.js):
+ * a gold one step darker than --primary in light mode (3:1 against the card)
+ * and one step calmer in dark mode (inside the dark lightness band).
+ */
+:root {
+  --chart-1: #b9801f;
+}
+.dark {
+  --chart-1: #c08626;
+}
