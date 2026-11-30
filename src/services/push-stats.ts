@@ -1,9 +1,5 @@
-import fs from "fs";
-import path from "path";
 import { Scope, scopeKey } from "../config/scope";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const STATS_FILE = path.join(DATA_DIR, "push-stats.json");
+import { docStore, transaction } from "../db";
 
 export interface PushStatsContribution {
   accountName: string; // In-game account name, NOT Discord userId
@@ -18,27 +14,8 @@ export interface GuildPushStats {
   lastReset: number;
 }
 
-type AllStatsData = Record<string, GuildPushStats>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllData(): AllStatsData {
-  ensureDataDir();
-  if (!fs.existsSync(STATS_FILE)) {
-    return {};
-  }
-  const data = fs.readFileSync(STATS_FILE, "utf-8");
-  return JSON.parse(data);
-}
-
-function saveAllData(data: AllStatsData): void {
-  ensureDataDir();
-  fs.writeFileSync(STATS_FILE, JSON.stringify(data, null, 2));
-}
+/** One row per scope in `push_stats`. Was `data/push-stats.json`. */
+const store = docStore<GuildPushStats>("push_stats", "scope_key");
 
 function getDefaultGuildStats(): GuildPushStats {
   return {
@@ -48,14 +25,7 @@ function getDefaultGuildStats(): GuildPushStats {
 }
 
 export function getGuildPushStats(scope: Scope): GuildPushStats {
-  const allData = loadAllData();
-  return allData[scopeKey(scope)] || getDefaultGuildStats();
-}
-
-function saveGuildStats(scope: Scope, stats: GuildPushStats): void {
-  const allData = loadAllData();
-  allData[scopeKey(scope)] = stats;
-  saveAllData(allData);
+  return store.get(scopeKey(scope)) ?? getDefaultGuildStats();
 }
 
 /**
@@ -68,15 +38,17 @@ export function recordPushContribution(
   y: number,
   resources: number
 ): void {
-  const stats = getGuildPushStats(scope);
-  stats.contributions.push({
-    accountName,
-    x,
-    y,
-    resources,
-    timestamp: Date.now(),
+  store.update(scopeKey(scope), (current) => {
+    const stats = current ?? getDefaultGuildStats();
+    stats.contributions.push({
+      accountName,
+      x,
+      y,
+      resources,
+      timestamp: Date.now(),
+    });
+    return stats;
   });
-  saveGuildStats(scope, stats);
 }
 
 /**
@@ -90,19 +62,23 @@ export function removePushContribution(
   y: number,
   resources: number
 ): boolean {
-  const stats = getGuildPushStats(scope);
+  return transaction(() => {
+    const key = scopeKey(scope);
+    const stats = store.get(key);
+    if (!stats) return false;
 
-  // Find the most recent matching contribution (search from end)
-  for (let i = stats.contributions.length - 1; i >= 0; i--) {
-    const c = stats.contributions[i];
-    if (c.accountName === accountName && c.x === x && c.y === y && c.resources === resources) {
-      stats.contributions.splice(i, 1);
-      saveGuildStats(scope, stats);
-      return true;
+    // Find the most recent matching contribution (search from end)
+    for (let i = stats.contributions.length - 1; i >= 0; i--) {
+      const c = stats.contributions[i];
+      if (c.accountName === accountName && c.x === x && c.y === y && c.resources === resources) {
+        stats.contributions.splice(i, 1);
+        store.put(key, stats);
+        return true;
+      }
     }
-  }
 
-  return false;
+    return false;
+  });
 }
 
 export interface PushLeaderboardEntry {
@@ -239,11 +215,10 @@ export function getVillagePushStats(scope: Scope, x: number, y: number): Village
  * Reset all push stats for a guild.
  */
 export function resetPushStats(scope: Scope): void {
-  const stats: GuildPushStats = {
+  store.put(scopeKey(scope), {
     contributions: [],
     lastReset: Date.now(),
-  };
-  saveGuildStats(scope, stats);
+  });
 }
 
 /**
@@ -264,18 +239,20 @@ export function adjustContributionStats(
   y: number,
   adjustment: number
 ): void {
-  const stats = getGuildPushStats(scope);
+  store.update(scopeKey(scope), (current) => {
+    const stats = current ?? getDefaultGuildStats();
 
-  // Add adjustment contribution entry
-  stats.contributions.push({
-    accountName,
-    x,
-    y,
-    resources: adjustment,
-    timestamp: Date.now(),
+    // Add adjustment contribution entry
+    stats.contributions.push({
+      accountName,
+      x,
+      y,
+      resources: adjustment,
+      timestamp: Date.now(),
+    });
+
+    return stats;
   });
-
-  saveGuildStats(scope, stats);
 }
 
 /**
@@ -290,28 +267,30 @@ export function transferContributionStats(
   y: number,
   amount: number
 ): void {
-  const stats = getGuildPushStats(scope);
-  const now = Date.now();
+  store.update(scopeKey(scope), (current) => {
+    const stats = current ?? getDefaultGuildStats();
+    const now = Date.now();
 
-  // Remove from source
-  stats.contributions.push({
-    accountName: fromAccount,
-    x,
-    y,
-    resources: -amount,
-    timestamp: now,
+    // Remove from source
+    stats.contributions.push({
+      accountName: fromAccount,
+      x,
+      y,
+      resources: -amount,
+      timestamp: now,
+    });
+
+    // Add to target
+    stats.contributions.push({
+      accountName: toAccount,
+      x,
+      y,
+      resources: amount,
+      timestamp: now,
+    });
+
+    return stats;
   });
-
-  // Add to target
-  stats.contributions.push({
-    accountName: toAccount,
-    x,
-    y,
-    resources: amount,
-    timestamp: now,
-  });
-
-  saveGuildStats(scope, stats);
 }
 
 // --- Global stats edit/transfer functions ---
@@ -331,27 +310,29 @@ export function editGlobalStats(
   accountName: string,
   newAmount: number
 ): EditGlobalStatsResult {
-  const playerStats = getPlayerPushStats(scope, accountName);
-  const previousAmount = playerStats?.totalResources || 0;
+  return transaction(() => {
+    const playerStats = getPlayerPushStats(scope, accountName);
+    const previousAmount = playerStats?.totalResources || 0;
 
-  if (previousAmount === newAmount) {
+    if (previousAmount === newAmount) {
+      return { success: true, previousAmount };
+    }
+
+    const adjustment = newAmount - previousAmount;
+
+    const stats = getGuildPushStats(scope);
+    // Use coords (0,0) as a marker for global adjustments
+    stats.contributions.push({
+      accountName,
+      x: 0,
+      y: 0,
+      resources: adjustment,
+      timestamp: Date.now(),
+    });
+
+    store.put(scopeKey(scope), stats);
     return { success: true, previousAmount };
-  }
-
-  const adjustment = newAmount - previousAmount;
-
-  const stats = getGuildPushStats(scope);
-  // Use coords (0,0) as a marker for global adjustments
-  stats.contributions.push({
-    accountName,
-    x: 0,
-    y: 0,
-    resources: adjustment,
-    timestamp: Date.now(),
   });
-
-  saveGuildStats(scope, stats);
-  return { success: true, previousAmount };
 }
 
 export interface TransferGlobalStatsResult {
@@ -369,20 +350,24 @@ export function renameAccountInPushStats(
   oldName: string,
   newName: string
 ): number {
-  const stats = getGuildPushStats(scope);
-  let count = 0;
+  return transaction(() => {
+    const key = scopeKey(scope);
+    const stats = store.get(key);
+    if (!stats) return 0;
 
-  for (const contribution of stats.contributions) {
-    if (contribution.accountName === oldName) {
-      contribution.accountName = newName;
-      count++;
+    let count = 0;
+    for (const contribution of stats.contributions) {
+      if (contribution.accountName === oldName) {
+        contribution.accountName = newName;
+        count++;
+      }
     }
-  }
 
-  if (count > 0) {
-    saveGuildStats(scope, stats);
-  }
-  return count;
+    if (count > 0) {
+      store.put(key, stats);
+    }
+    return count;
+  });
 }
 
 /**
@@ -398,36 +383,38 @@ export function transferGlobalStats(
     return { success: false, error: "Cannot transfer to the same player." };
   }
 
-  const fromStats = getPlayerPushStats(scope, fromAccount);
-  if (!fromStats || fromStats.totalResources === 0) {
-    return { success: false, error: `Player "${fromAccount}" has no stats.` };
-  }
+  return transaction(() => {
+    const fromStats = getPlayerPushStats(scope, fromAccount);
+    if (!fromStats || fromStats.totalResources === 0) {
+      return { success: false, error: `Player "${fromAccount}" has no stats.` };
+    }
 
-  const stats = getGuildPushStats(scope);
-  const now = Date.now();
-  const transferredAmount = fromStats.totalResources;
+    const stats = getGuildPushStats(scope);
+    const now = Date.now();
+    const transferredAmount = fromStats.totalResources;
 
-  // Transfer each village contribution
-  for (const village of fromStats.villages) {
-    // Remove from source
-    stats.contributions.push({
-      accountName: fromAccount,
-      x: village.x,
-      y: village.y,
-      resources: -village.resources,
-      timestamp: now,
-    });
+    // Transfer each village contribution
+    for (const village of fromStats.villages) {
+      // Remove from source
+      stats.contributions.push({
+        accountName: fromAccount,
+        x: village.x,
+        y: village.y,
+        resources: -village.resources,
+        timestamp: now,
+      });
 
-    // Add to target
-    stats.contributions.push({
-      accountName: toAccount,
-      x: village.x,
-      y: village.y,
-      resources: village.resources,
-      timestamp: now,
-    });
-  }
+      // Add to target
+      stats.contributions.push({
+        accountName: toAccount,
+        x: village.x,
+        y: village.y,
+        resources: village.resources,
+        timestamp: now,
+      });
+    }
 
-  saveGuildStats(scope, stats);
-  return { success: true, transferredAmount };
+    store.put(scopeKey(scope), stats);
+    return { success: true, transferredAmount };
+  });
 }

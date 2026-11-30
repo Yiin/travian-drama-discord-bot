@@ -28,7 +28,11 @@ export interface MigrationResult {
 export function runMigrations(stores: LegacyStore[] = LEGACY_STORES, now = new Date()): MigrationResult {
   const database = db();
   const dir = dataDir();
-  const found = stores.filter((store) => fs.existsSync(path.join(dir, store.file)));
+  const found: LegacyStore[] = [];
+  for (const store of stores) {
+    if (store.discoverFiles) found.push(...store.discoverFiles(dir));
+    else if (fs.existsSync(path.join(dir, store.file))) found.push(store);
+  }
   if (found.length === 0) return { imported: [] };
 
   const backupDir = path.join(dir, "backups", `pre-sqlite-${now.toISOString().replace(/[:.]/g, "-")}`);
@@ -57,7 +61,11 @@ export function runMigrations(stores: LegacyStore[] = LEGACY_STORES, now = new D
       store.importLegacy(doc);
       const exported = store.exportLegacy();
       if (!isDeepStrictEqual(exported, doc)) fail(`${store.file} did not read back equal from ${store.table}.`);
-      return { file: store.file, table: store.table, rows: Object.keys(exported as object).length };
+      return {
+        file: store.file,
+        table: store.table,
+        rows: store.countRows ? store.countRows(exported) : Object.keys(exported as object).length,
+      };
     });
     const logRow = database.prepare("SELECT value FROM meta WHERE key = 'import_log'").get() as
       | { value: string }

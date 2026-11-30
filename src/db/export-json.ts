@@ -11,22 +11,25 @@ import { LEGACY_STORES, type LegacyStore } from "./legacy-json";
  */
 export function exportJson(stores: LegacyStore[] = LEGACY_STORES): string[] {
   const dir = dataDir();
-  const existing = stores.filter((store) => fs.existsSync(path.join(dir, store.file)));
+  const targets = stores.flatMap((store) =>
+    store.exportFiles ? store.exportFiles() : [{ file: store.file, doc: store.exportLegacy() }]
+  );
+  const existing = targets.filter((t) => fs.existsSync(path.join(dir, t.file)));
   if (existing.length > 0) {
     throw new Error(
       `These files already exist and hold data the database does not have yet: ${existing
-        .map((store) => `data/${store.file}`)
+        .map((t) => `data/${t.file}`)
         .join(", ")}. Start the bot once to import them, or move them away.`
     );
   }
   const written: string[] = [];
-  for (const store of stores) {
-    const target = path.join(dir, store.file);
+  for (const { file, doc } of targets) {
+    const target = path.join(dir, file);
     const temp = `${target}.tmp`;
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(temp, JSON.stringify(store.exportLegacy(), null, 2));
+    fs.writeFileSync(temp, JSON.stringify(doc, null, 2));
     fs.renameSync(temp, target);
-    written.push(store.file);
+    written.push(file);
   }
   return written;
 }

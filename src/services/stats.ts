@@ -1,9 +1,5 @@
-import fs from "fs";
-import path from "path";
 import { Scope, scopeKey } from "../config/scope";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const STATS_FILE = path.join(DATA_DIR, "stats.json");
+import { docStore, transaction } from "../db";
 
 export interface StatsContribution {
   userId: string;
@@ -18,27 +14,8 @@ export interface GuildStats {
   lastReset: number;
 }
 
-type AllStatsData = Record<string, GuildStats>;
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadAllData(): AllStatsData {
-  ensureDataDir();
-  if (!fs.existsSync(STATS_FILE)) {
-    return {};
-  }
-  const data = fs.readFileSync(STATS_FILE, "utf-8");
-  return JSON.parse(data);
-}
-
-function saveAllData(data: AllStatsData): void {
-  ensureDataDir();
-  fs.writeFileSync(STATS_FILE, JSON.stringify(data, null, 2));
-}
+/** One row per scope in `defense_stats`. Was `data/stats.json`. */
+const store = docStore<GuildStats>("defense_stats", "scope_key");
 
 function getDefaultGuildStats(): GuildStats {
   return {
@@ -48,14 +25,7 @@ function getDefaultGuildStats(): GuildStats {
 }
 
 export function getGuildStats(scope: Scope): GuildStats {
-  const allData = loadAllData();
-  return allData[scopeKey(scope)] || getDefaultGuildStats();
-}
-
-function saveGuildStats(scope: Scope, stats: GuildStats): void {
-  const allData = loadAllData();
-  allData[scopeKey(scope)] = stats;
-  saveAllData(allData);
+  return store.get(scopeKey(scope)) ?? getDefaultGuildStats();
 }
 
 /**
@@ -68,15 +38,17 @@ export function recordContribution(
   y: number,
   troops: number
 ): void {
-  const stats = getGuildStats(scope);
-  stats.contributions.push({
-    userId,
-    x,
-    y,
-    troops,
-    timestamp: Date.now(),
+  store.update(scopeKey(scope), (current) => {
+    const stats = current ?? getDefaultGuildStats();
+    stats.contributions.push({
+      userId,
+      x,
+      y,
+      troops,
+      timestamp: Date.now(),
+    });
+    return stats;
   });
-  saveGuildStats(scope, stats);
 }
 
 /**
@@ -90,19 +62,23 @@ export function removeContribution(
   y: number,
   troops: number
 ): boolean {
-  const stats = getGuildStats(scope);
+  return transaction(() => {
+    const key = scopeKey(scope);
+    const stats = store.get(key);
+    if (!stats) return false;
 
-  // Find the most recent matching contribution (search from end)
-  for (let i = stats.contributions.length - 1; i >= 0; i--) {
-    const c = stats.contributions[i];
-    if (c.userId === userId && c.x === x && c.y === y && c.troops === troops) {
-      stats.contributions.splice(i, 1);
-      saveGuildStats(scope, stats);
-      return true;
+    // Find the most recent matching contribution (search from end)
+    for (let i = stats.contributions.length - 1; i >= 0; i--) {
+      const c = stats.contributions[i];
+      if (c.userId === userId && c.x === x && c.y === y && c.troops === troops) {
+        stats.contributions.splice(i, 1);
+        store.put(key, stats);
+        return true;
+      }
     }
-  }
 
-  return false;
+    return false;
+  });
 }
 
 export interface LeaderboardEntry {
@@ -278,11 +254,10 @@ export function getAllVillageStats(scope: Scope): AllVillageStatsEntry[] {
  * Reset all stats for a guild.
  */
 export function resetStats(scope: Scope): void {
-  const stats: GuildStats = {
+  store.put(scopeKey(scope), {
     contributions: [],
     lastReset: Date.now(),
-  };
-  saveGuildStats(scope, stats);
+  });
 }
 
 /**

@@ -1,10 +1,6 @@
-import fs from "fs";
-import path from "path";
 import { Client, TextChannel } from "discord.js";
+import { db, docStore, transaction } from "../db";
 import { scheduleAt } from "../utils/time";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const REMINDERS_FILE = path.join(DATA_DIR, "reminders.json");
 
 export interface Reminder {
   id: number;
@@ -19,36 +15,33 @@ export interface Reminder {
   lastFiredAt?: number;
 }
 
-interface RemindersData {
-  nextId: number;
-  reminders: Reminder[];
-}
+/** One row per reminder in `reminders`; `meta.reminders_next_id` holds the next ID. Was `data/reminders.json`. */
+const store = docStore<Reminder>("reminders", "id", {
+  columns: (reminder) => ({ guild_id: reminder.guildId }),
+});
+
+const NEXT_ID_META_KEY = "reminders_next_id";
 
 // In-memory map of active timeouts by reminder ID
 const activeTimeouts = new Map<number, () => void>();
 
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
+function readNextId(): number {
+  const row = db().prepare("SELECT value FROM meta WHERE key = ?").get(NEXT_ID_META_KEY) as
+    | { value: string }
+    | undefined;
+  if (row) return Number(row.value);
+  const maxRow = db().prepare("SELECT MAX(CAST(id AS INTEGER)) AS max_id FROM reminders").get() as
+    | { max_id: number | null }
+    | undefined;
+  return (maxRow?.max_id ?? 0) + 1;
 }
 
-function loadRemindersData(): RemindersData {
-  ensureDataDir();
-  if (!fs.existsSync(REMINDERS_FILE)) {
-    return { nextId: 1, reminders: [] };
-  }
-  try {
-    const data = fs.readFileSync(REMINDERS_FILE, "utf-8");
-    return JSON.parse(data);
-  } catch {
-    return { nextId: 1, reminders: [] };
-  }
-}
-
-function saveRemindersData(data: RemindersData): void {
-  ensureDataDir();
-  fs.writeFileSync(REMINDERS_FILE, JSON.stringify(data, null, 2));
+function writeNextId(nextId: number): void {
+  db()
+    .prepare(
+      "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+    )
+    .run(NEXT_ID_META_KEY, String(nextId));
 }
 
 /**
@@ -208,35 +201,38 @@ async function fireReminder(client: Client, reminder: Reminder): Promise<void> {
   console.log(`[ReminderScheduler] Firing reminder #${reminder.id}`);
 
   // Update lastFiredAt
-  const data = loadRemindersData();
-  const idx = data.reminders.findIndex((r) => r.id === reminder.id);
-  if (idx === -1) {
+  const updated = transaction(() => {
+    const current = store.get(String(reminder.id));
+    if (!current) return undefined;
+    const next: Reminder = { ...current, lastFiredAt: Date.now() };
+    store.put(String(reminder.id), next);
+    return next;
+  });
+
+  if (!updated) {
     // Reminder was deleted
     activeTimeouts.delete(reminder.id);
     return;
   }
 
-  data.reminders[idx].lastFiredAt = Date.now();
-  saveRemindersData(data);
-
   try {
     const channel = (await client.channels.fetch(
-      reminder.channelId
+      updated.channelId
     )) as TextChannel | null;
     if (!channel || !("send" in channel)) {
       console.error(
-        `[ReminderScheduler] Channel ${reminder.channelId} not found or not a text channel`
+        `[ReminderScheduler] Channel ${updated.channelId} not found or not a text channel`
       );
       return;
     }
 
-    await channel.send({ content: reminder.text });
+    await channel.send({ content: updated.text });
   } catch (error) {
     console.error(`[ReminderScheduler] Failed to send reminder:`, error);
   }
 
   // Reschedule for next occurrence
-  scheduleNextFire(client, data.reminders[idx]);
+  scheduleNextFire(client, updated);
 }
 
 /**
@@ -246,16 +242,17 @@ export function addReminder(
   client: Client,
   reminder: Omit<Reminder, "id" | "createdAt">
 ): Reminder {
-  const data = loadRemindersData();
-
-  const newReminder: Reminder = {
-    ...reminder,
-    id: data.nextId++,
-    createdAt: Date.now(),
-  };
-
-  data.reminders.push(newReminder);
-  saveRemindersData(data);
+  const newReminder = transaction(() => {
+    const id = readNextId();
+    const created: Reminder = {
+      ...reminder,
+      id,
+      createdAt: Date.now(),
+    };
+    store.put(String(id), created);
+    writeNextId(id + 1);
+    return created;
+  });
 
   scheduleNextFire(client, newReminder);
 
@@ -267,15 +264,17 @@ export function addReminder(
  * Returns true if found and deleted, false otherwise.
  */
 export function deleteReminder(id: number): boolean {
-  const data = loadRemindersData();
-  const idx = data.reminders.findIndex((r) => r.id === id);
+  const deleted = transaction(() => {
+    if (!store.get(String(id))) {
+      return false;
+    }
+    store.delete(String(id));
+    return true;
+  });
 
-  if (idx === -1) {
+  if (!deleted) {
     return false;
   }
-
-  data.reminders.splice(idx, 1);
-  saveRemindersData(data);
 
   // Cancel any pending timeout
   const timeout = activeTimeouts.get(id);
@@ -291,8 +290,10 @@ export function deleteReminder(id: number): boolean {
  * Get all reminders for a guild.
  */
 export function getRemindersForGuild(guildId: string): Reminder[] {
-  const data = loadRemindersData();
-  return data.reminders.filter((r) => r.guildId === guildId);
+  const rows = db()
+    .prepare("SELECT data FROM reminders WHERE guild_id = ? ORDER BY rowid")
+    .all(guildId) as { data: string }[];
+  return rows.map((row) => JSON.parse(row.data) as Reminder);
 }
 
 /**
@@ -307,13 +308,13 @@ export function getNextFireTime(reminder: Reminder): number {
  * Call this on bot startup.
  */
 export function loadAndRescheduleReminders(client: Client): void {
-  const data = loadRemindersData();
+  const reminders = Array.from(store.getAll().values());
 
-  for (const reminder of data.reminders) {
+  for (const reminder of reminders) {
     scheduleNextFire(client, reminder);
   }
 
   console.log(
-    `[ReminderScheduler] Loaded and scheduled ${data.reminders.length} reminders`
+    `[ReminderScheduler] Loaded and scheduled ${reminders.length} reminders`
   );
 }

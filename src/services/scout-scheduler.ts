@@ -1,12 +1,8 @@
-import fs from "fs";
-import path from "path";
 import { Client, TextChannel } from "discord.js";
+import { db, docStore, transaction } from "../db";
 import { scheduleAt } from "../utils/time";
 import { getVillageAt, formatVillageDisplay } from "./map-data";
 import { getGuildConfig } from "../config/guild-config";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const NOTIFICATIONS_FILE = path.join(DATA_DIR, "scout-notifications.json");
 
 export interface ScoutNotification {
   messageId: string;
@@ -19,34 +15,17 @@ export interface ScoutNotification {
   arrivalTimestamp: number; // Unix timestamp in seconds
 }
 
-type AllNotifications = ScoutNotification[];
+/** One row per `(messageId, goingUserId)` in `scout_notifications`. Was `data/scout-notifications.json`. */
+const store = docStore<ScoutNotification>("scout_notifications", "id", {
+  columns: (n) => ({ message_id: n.messageId, going_user_id: n.goingUserId }),
+});
 
-// In-memory map of active timeouts by messageId
+function notificationKey(messageId: string, goingUserId: string): string {
+  return `${messageId}:${goingUserId}`;
+}
+
+// In-memory map of active timeouts by `<messageId>:<goingUserId>`
 const activeTimeouts = new Map<string, () => void>();
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadNotifications(): AllNotifications {
-  ensureDataDir();
-  if (!fs.existsSync(NOTIFICATIONS_FILE)) {
-    return [];
-  }
-  try {
-    const data = fs.readFileSync(NOTIFICATIONS_FILE, "utf-8");
-    return JSON.parse(data);
-  } catch {
-    return [];
-  }
-}
-
-function saveNotifications(notifications: AllNotifications): void {
-  ensureDataDir();
-  fs.writeFileSync(NOTIFICATIONS_FILE, JSON.stringify(notifications, null, 2));
-}
 
 /**
  * Schedule a scout notification. Persists to disk and sets up in-memory timeout.
@@ -58,19 +37,11 @@ export function scheduleScoutNotification(
 ): void {
   console.log(`[ScoutScheduler] Scheduling notification for message ${notification.messageId}, arrival: ${new Date(notification.arrivalTimestamp * 1000).toISOString()}`);
 
-  // Save to persistent storage
-  const notifications = loadNotifications();
-
-  // Remove any existing notification for this message (user updating their time)
-  const filtered = notifications.filter(n =>
-    !(n.messageId === notification.messageId && n.goingUserId === notification.goingUserId)
-  );
-  filtered.push(notification);
-  saveNotifications(filtered);
-  console.log(`[ScoutScheduler] Saved ${filtered.length} notifications to disk`);
+  // Save to persistent storage (replaces any existing notification for this message+user)
+  const timeoutKey = notificationKey(notification.messageId, notification.goingUserId);
+  store.put(timeoutKey, notification);
 
   // Clear any existing timeout for this user+message combo
-  const timeoutKey = `${notification.messageId}:${notification.goingUserId}`;
   const existingTimeout = activeTimeouts.get(timeoutKey);
   if (existingTimeout) {
     existingTimeout();
@@ -97,9 +68,14 @@ export function scheduleScoutNotification(
  */
 export function cancelScoutNotifications(messageId: string): void {
   // Remove from persistent storage
-  const notifications = loadNotifications();
-  const filtered = notifications.filter(n => n.messageId !== messageId);
-  saveNotifications(filtered);
+  transaction(() => {
+    const rows = db()
+      .prepare("SELECT id FROM scout_notifications WHERE message_id = ?")
+      .all(messageId) as { id: string }[];
+    for (const row of rows) {
+      store.delete(row.id);
+    }
+  });
 
   // Clear in-memory timeouts for this message
   for (const [key, timeout] of activeTimeouts.entries()) {
@@ -122,14 +98,10 @@ async function fireNotification(
   const { messageId, channelId, guildId, requesterId, goingUserId, coords } = notification;
 
   // Remove from persistent storage
-  const notifications = loadNotifications();
-  const filtered = notifications.filter(n =>
-    !(n.messageId === messageId && n.goingUserId === goingUserId)
-  );
-  saveNotifications(filtered);
+  const timeoutKey = notificationKey(messageId, goingUserId);
+  store.delete(timeoutKey);
 
   // Clear from active timeouts
-  const timeoutKey = `${messageId}:${goingUserId}`;
   activeTimeouts.delete(timeoutKey);
 
   try {
@@ -170,22 +142,21 @@ export function loadAndRescheduleNotifications(
   client: Client,
   markAsDone: (messageId: string, channelId: string, client: Client) => Promise<void>
 ): void {
-  const notifications = loadNotifications();
+  const notifications = Array.from(store.getAll().values());
   const now = Math.floor(Date.now() / 1000);
-
-  // Filter out expired notifications and schedule valid ones
-  const validNotifications: ScoutNotification[] = [];
+  let validCount = 0;
 
   for (const notification of notifications) {
     if (notification.arrivalTimestamp <= now) {
-      // Already expired - fire immediately
+      // Already expired - fire immediately (deletes from store synchronously)
       fireNotification(client, notification, markAsDone);
     } else {
-      validNotifications.push(notification);
-
-      const timeoutKey = `${notification.messageId}:${notification.goingUserId}`;
-      const delayMs = (notification.arrivalTimestamp - now) * 1000;
-
+      validCount++;
+      const timeoutKey = notificationKey(notification.messageId, notification.goingUserId);
+      const existingTimeout = activeTimeouts.get(timeoutKey);
+      if (existingTimeout) {
+        existingTimeout();
+      }
       const cancel = scheduleAt(notification.arrivalTimestamp * 1000, async () => {
         await fireNotification(client, notification, markAsDone);
       });
@@ -193,8 +164,5 @@ export function loadAndRescheduleNotifications(
     }
   }
 
-  // Save only valid notifications (expired ones were handled)
-  saveNotifications(validNotifications);
-
-  console.log(`Loaded ${validNotifications.length} pending scout notifications`);
+  console.log(`Loaded ${validCount} pending scout notifications`);
 }

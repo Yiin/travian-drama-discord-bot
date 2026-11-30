@@ -1,9 +1,6 @@
-import fs from "fs";
-import path from "path";
+import { docStore } from "../db";
 import { VillageData } from "./map-data";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const MAPS_DIR = path.join(DATA_DIR, "maps");
 const MAX_HISTORY_DAYS = 7;
 
 // --- Interfaces ---
@@ -40,40 +37,11 @@ export interface TrendDisplay {
   changeDirection: "up" | "down" | "stable";
 }
 
-// --- File path helpers ---
-
-function getServerHash(serverKey: string): string {
-  return serverKey.replace(/\./g, "_");
-}
-
-function getHistoryPath(serverKey: string): string {
-  return path.join(MAPS_DIR, `${getServerHash(serverKey)}.population-history.json`);
-}
-
-function ensureMapsDir(): void {
-  if (!fs.existsSync(MAPS_DIR)) {
-    fs.mkdirSync(MAPS_DIR, { recursive: true });
-  }
-}
-
-// --- Load/Save functions ---
+/** One row per server in `population_history`. Was `data/maps/<hash>.population-history.json`. */
+const store = docStore<PopulationHistoryData>("population_history", "server_key");
 
 function loadHistory(serverKey: string): PopulationHistoryData {
-  const historyPath = getHistoryPath(serverKey);
-  if (!fs.existsSync(historyPath)) {
-    return { serverKey, snapshots: [] };
-  }
-  try {
-    return JSON.parse(fs.readFileSync(historyPath, "utf-8"));
-  } catch {
-    return { serverKey, snapshots: [] };
-  }
-}
-
-function saveHistory(data: PopulationHistoryData): void {
-  ensureMapsDir();
-  const historyPath = getHistoryPath(data.serverKey);
-  fs.writeFileSync(historyPath, JSON.stringify(data, null, 2));
+  return store.get(serverKey) ?? { serverKey, snapshots: [] };
 }
 
 // --- Core functions ---
@@ -116,22 +84,25 @@ export function captureSnapshot(serverKey: string, villages: VillageData[]): voi
     players: Array.from(playerMap.values()),
   };
 
-  // Load existing history
-  const history = loadHistory(serverKey);
+  store.update(serverKey, (current) => {
+    const history: PopulationHistoryData = current ?? { serverKey, snapshots: [] };
 
-  // Remove existing snapshot for today (if re-running)
-  history.snapshots = history.snapshots.filter((s) => s.date !== today);
+    // Remove existing snapshot for today (if re-running)
+    const snapshots = history.snapshots.filter((s) => s.date !== today);
 
-  // Add new snapshot
-  history.snapshots.push(snapshot);
+    // Add new snapshot
+    snapshots.push(snapshot);
 
-  // Sort by date descending (newest first)
-  history.snapshots.sort((a, b) => b.date.localeCompare(a.date));
+    // Sort by date descending (newest first)
+    snapshots.sort((a, b) => b.date.localeCompare(a.date));
 
-  // Prune older than MAX_HISTORY_DAYS
-  history.snapshots = history.snapshots.slice(0, MAX_HISTORY_DAYS);
+    // Prune older than MAX_HISTORY_DAYS
+    return {
+      serverKey: history.serverKey,
+      snapshots: snapshots.slice(0, MAX_HISTORY_DAYS),
+    };
+  });
 
-  saveHistory(history);
   console.log(`[PopulationHistory] Captured snapshot for ${serverKey}: ${playerMap.size} players`);
 }
 
