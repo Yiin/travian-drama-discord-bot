@@ -72,6 +72,7 @@ export function AccountsPage() {
                 getRowId={(p) => p.name}
                 filterPlaceholder="Filter accounts or members"
                 initialSort={[{ id: "name", desc: false }]}
+                card={(row) => <AccountCard scope={scope} row={row.original} users={data.users} admin={admin} onRename={setRename} />}
               />
             )}
           </section>
@@ -206,7 +207,7 @@ function MyAccountCard({ scope, data }: { scope: ScopeValue; data: Accounts }) {
             <p className="text-sm text-muted-foreground">None.</p>
           )}
           <form onSubmit={addSitting} className="flex gap-2">
-            <Input value={sitter} onChange={(e) => setSitter(e.target.value)} placeholder="Account name, or several with commas" aria-label="Account to sit" list={ACCOUNT_LIST} autoComplete="off" />
+            <Input value={sitter} onChange={(e) => setSitter(e.target.value)} placeholder="Names, comma separated" aria-label="Account to sit" list={ACCOUNT_LIST} autoComplete="off" />
             <Button type="submit" variant="secondary" disabled={busy || !sitter.trim()}>
               <Plus /> Add
             </Button>
@@ -285,6 +286,25 @@ function columns(scope: ScopeValue, users: Users, admin: boolean, onRename: (nam
       cell: ({ row }) => <RowMenu scope={scope} row={row.original} users={users} admin={admin} onRename={onRename} />,
     },
   ];
+}
+
+/** Phone layout of one linked account: name and menu on top, members and sitters below. */
+function AccountCard({ scope, row, users, admin, onRename }: { scope: ScopeValue; row: Row; users: Users; admin: boolean; onRename: (name: string) => void }) {
+  const sitters = names(row.sitters, users);
+  return (
+    <div className="grid gap-2 rounded-lg border bg-card p-3 text-sm shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">{row.name}</span>
+        <RowMenu scope={scope} row={row} users={users} admin={admin} onRename={onRename} />
+      </div>
+      <span className="flex flex-wrap gap-x-3 gap-y-1">
+        {row.owners.map((id) => (
+          <MemberName key={id} member={users[id]} />
+        ))}
+      </span>
+      {sitters ? <span className="text-xs text-muted-foreground">Sat by {sitters}</span> : null}
+    </div>
+  );
 }
 
 function RowMenu({ scope, row, users, admin, onRename }: { scope: ScopeValue; row: Row; users: Users; admin: boolean; onRename: (name: string) => void }) {
