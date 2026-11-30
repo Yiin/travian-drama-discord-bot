@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "@/components/page-stub";
+import { validateStatsSearch } from "@/pages/stats/search";
+import { StatsPage } from "@/pages/stats/stats-page";
 
-// shortcut: placeholder until the page lane fills this file.
+/** Stats (design "UX outline"): leaderboard, one member, villages and players, each view a link. */
 export const Route = createFileRoute("/g/$guild/$confed/stats")({
-  component: () => <PageStub page="stats" description="Who sent the most defense, and when." />,
+  validateSearch: validateStatsSearch,
+  component: () => <StatsPage search={Route.useSearch()} />,
 });
