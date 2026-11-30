@@ -1,9 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "@/components/page-stub";
 import { validateNewRequest } from "@/lib/pages";
+import { PushPage } from "@/pages/push/push-page";
 
-// shortcut: placeholder until the page lane fills this file.
 export const Route = createFileRoute("/g/$guild/$confed/push")({
   validateSearch: validateNewRequest,
-  component: () => <PageStub page="push" description="Resource pushes and who sent what." />,
+  component: PageRoute,
 });
+
+function PageRoute() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return <PushPage openNew={search.new} onNewHandled={() => void navigate({ search: {}, replace: true })} />;
+}
