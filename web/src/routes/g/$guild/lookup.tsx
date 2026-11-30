@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "@/components/page-stub";
+import { LookupPage, validateLookupSearch } from "@/pages/lookup/lookup-page";
 
-// shortcut: placeholder until the page lane fills this file.
+/** Lookup (design "UX outline"): villages and players from the daily map data. */
 export const Route = createFileRoute("/g/$guild/lookup")({
-  component: () => <PageStub page="lookup" description="Find a village by coordinates or a player by name." />,
+  validateSearch: validateLookupSearch,
+  component: () => <LookupPage search={Route.useSearch()} />,
 });
