@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PageStub } from "@/components/page-stub";
+import { SetupPage } from "@/pages/setup/setup-page";
 
-// shortcut: placeholder until the page lane fills this file.
+/** Setup (design "UX outline", admins): game server, channels, confeds and permissions. */
 export const Route = createFileRoute("/g/$guild/setup")({
-  component: () => <PageStub page="setup" description="Game server, channels, confeds and permissions." />,
+  component: SetupPage,
 });
