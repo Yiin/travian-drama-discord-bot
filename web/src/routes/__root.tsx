@@ -24,7 +24,7 @@ function Root() {
         mobileOffset={{ bottom: "calc(80px + env(safe-area-inset-bottom))" }}
         toastOptions={{
           classNames: {
-            toast: "!rounded-lg !border !border-border !bg-popover !text-popover-foreground !shadow-pop !gap-3 !text-sm",
+            toast: "!font-sans !rounded-lg !border !border-border !bg-popover !text-popover-foreground !shadow-pop !gap-3 !text-sm",
             actionButton: "!h-8 !rounded-md !bg-primary !px-3 !text-[13px] !font-medium !text-primary-foreground",
             success: "[&_[data-icon]]:!text-success",
             error: "[&_[data-icon]]:!text-danger",

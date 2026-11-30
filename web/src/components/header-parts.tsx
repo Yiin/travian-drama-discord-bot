@@ -32,7 +32,7 @@ export function LiveDot() {
   const status = useLiveStatus();
   return (
     <Tooltip content={LIVE_TEXT[status]}>
-      <span tabIndex={0} role="status" className="inline-flex h-8 items-center gap-2 rounded-full px-2.5 text-xs font-medium text-muted-foreground">
+      <span tabIndex={0} role="status" data-live-status={status} className="inline-flex h-8 items-center gap-2 rounded-full px-2.5 text-xs font-medium text-muted-foreground">
         <span
           className={cn(
             "size-2 rounded-full",

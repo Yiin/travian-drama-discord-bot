@@ -114,7 +114,8 @@ function ServerSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger className="flex h-9 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm font-semibold outline-none [@media(hover:hover)]:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent">
         <Avatar src={scope.guild.iconUrl} name={scope.guild.name} square className="size-6 rounded-md text-[10px]" />
-        <span className="max-w-[9rem] truncate sm:max-w-[16rem]">{scope.guild.name}</span>
+        {/* With a confed switcher next to it there is no room for the name on a phone; the icon stays. */}
+        <span className={cn("max-w-[9rem] truncate sm:max-w-[16rem]", scope.guild.confeds.length > 1 && "max-sm:sr-only")}>{scope.guild.name}</span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
@@ -155,7 +156,7 @@ function ConfedSwitcher() {
       <DropdownMenu>
         <DropdownMenuTrigger className="flex h-9 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium outline-none [@media(hover:hover)]:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent">
           <span className="size-2 shrink-0 rounded-full bg-primary" />
-          <span className="max-w-[6rem] truncate sm:max-w-[12rem]">{current?.name ?? "Confed"}</span>
+          <span className="max-w-[8rem] truncate sm:max-w-[12rem]">{current?.name ?? "Confed"}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">

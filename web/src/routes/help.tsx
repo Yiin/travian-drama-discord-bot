@@ -92,7 +92,7 @@ function Help() {
                         <code className="font-mono text-[15px] font-semibold">/{command.name}</code>
                         <p className="text-sm text-muted-foreground">{command.summary}</p>
                       </div>
-                      {page && guild ? (
+                      {page && page !== "help" && guild ? (
                         <Link
                           to={pageHref(page, guild.id, confed)}
                           className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-primary-text transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(hover:hover)]:hover:bg-accent"

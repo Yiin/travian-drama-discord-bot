@@ -1,5 +1,5 @@
 import {
-  Activity,
+  Bell,
   BarChart3,
   BookOpen,
   Clock,
@@ -38,7 +38,7 @@ export const PAGES: Record<Page, PageMeta> = {
   history: { label: "History", short: "History", icon: Clock, scope: "confed" },
   accounts: { label: "Accounts", short: "Accounts", icon: Users, scope: "guild" },
   lookup: { label: "Lookup", short: "Lookup", icon: Search, scope: "guild" },
-  reminders: { label: "Reminders", short: "Reminders", icon: Activity, scope: "guild", admin: true },
+  reminders: { label: "Reminders", short: "Reminders", icon: Bell, scope: "guild", admin: true },
   setup: { label: "Setup", short: "Setup", icon: Settings, scope: "guild", admin: true },
   help: { label: "Help", short: "Help", icon: BookOpen, scope: "site" },
 };

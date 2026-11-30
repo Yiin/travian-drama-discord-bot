@@ -162,7 +162,7 @@ function Quiet({ children }: { children: React.ReactNode }) {
 
 function Amount({ sent, needed, format }: { sent: number; needed: number; format: (n: number) => string }) {
   return (
-    <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+    <span className="min-w-[7.5rem] shrink-0 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">
       <span className={cn("font-medium", sent >= needed ? "text-success" : "text-foreground")}>{format(sent)}</span> / {format(needed)}
     </span>
   );

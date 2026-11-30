@@ -8,7 +8,7 @@ export function PageHeader({ title, description, actions, className }: { title: 
         <h1 className="text-xl font-semibold tracking-[-0.02em] sm:text-2xl">{title}</h1>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap gap-2 max-sm:w-full">{actions}</div> : null}
     </div>
   );
 }

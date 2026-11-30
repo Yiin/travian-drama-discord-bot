@@ -141,6 +141,12 @@
     -moz-osx-font-smoothing: grayscale;
     min-height: 100dvh;
   }
+  /* JetBrains Mono turns `|-` in coordinates into a turnstile glyph. */
+  code,
+  kbd,
+  .font-mono {
+    font-feature-settings: "liga" 0, "calt" 0;
+  }
   :focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
