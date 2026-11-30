@@ -73,6 +73,46 @@ export async function executeUndoAction(
     );
   }
 
+  // 3b'. Reverse push stats adjustment if this was a PUSH_CONTRIBUTION_EDIT action
+  if (
+    action.type === "PUSH_CONTRIBUTION_EDIT" &&
+    action.data.accountName &&
+    action.data.oldAmount !== undefined &&
+    action.data.newAmount !== undefined
+  ) {
+    const delta = action.data.newAmount - action.data.oldAmount;
+    removePushContribution(
+      scope,
+      action.data.accountName,
+      action.coords.x,
+      action.coords.y,
+      delta
+    );
+  }
+
+  // 3b''. Reverse push stats transfer if this was a PUSH_CONTRIBUTION_TRANSFER action
+  if (
+    action.type === "PUSH_CONTRIBUTION_TRANSFER" &&
+    action.data.fromAccount &&
+    action.data.toAccount &&
+    action.data.transferredAmount
+  ) {
+    removePushContribution(
+      scope,
+      action.data.fromAccount,
+      action.coords.x,
+      action.coords.y,
+      -action.data.transferredAmount
+    );
+    removePushContribution(
+      scope,
+      action.data.toAccount,
+      action.coords.x,
+      action.coords.y,
+      action.data.transferredAmount
+    );
+  }
+
   // 3c. Reverse stats contribution if this was a DEF_CALL_TROOPS_SENT action
   if (action.type === "DEF_CALL_TROOPS_SENT" && action.data.troops) {
     removeContribution(
