@@ -178,6 +178,15 @@ export const errors = {
   roleNotListed: (permission: Permission, roleId: string) =>
     `⚠️ **<@&${roleId}> does not have \`${permission}\`.** See the lists with ${cmd("permissions show")}.`,
 
+  // `/reminder` kept its original wording.
+  reminderBadStart: (time: string) =>
+    `Invalid start time format: \`${time}\`. Use 24h format like \`10:00\` or \`09:30\`.`,
+  reminderBadEnd: (time: string) =>
+    `Invalid end time format: \`${time}\`. Use 24h format like \`23:00\` or \`22:30\`.`,
+  reminderCreateFailed: () => "Failed to create reminder. Please try again.",
+  reminderNotFound: (id: number) => `Reminder **#${id}** not found in this server.`,
+  reminderDeleteFailed: (id: number) => `Failed to delete reminder **#${id}**.`,
+
   generic: () => "⚠️ **Something went wrong.** Try again, and tell an admin if it keeps happening.",
 };
 
@@ -212,6 +221,13 @@ export const success = {
 
   /** `/account reminder` posts in the channel it ran in, so it names no channel. */
   accountReminderPostedHere: () => "✅ Reminder posted.",
+
+  /** `/reminder add` kept its original wording. `nextFire` is a Unix time in seconds. */
+  reminderCreated: (id: number, interval: string, from: string, to: string, nextFire: number) =>
+    `Reminder **#${id}** created!\n` +
+    `Will post every **${interval}** between **${from}** and **${to}** UTC.\n` +
+    `Next: <t:${nextFire}:R> (<t:${nextFire}:f>)`,
+  reminderDeleted: (id: number) => `Reminder **#${id}** deleted.`,
 };
 
 // --- Confirmation payload with Undo and jump link ---

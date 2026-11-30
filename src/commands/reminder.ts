@@ -1,26 +1,21 @@
-import {
-  ChatInputCommandInteraction,
-  MessageFlags,
-  PermissionFlagsBits,
-} from "discord.js";
+import { ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import { Command } from "../types";
-import {
-  addReminder,
-  deleteReminder,
-  getRemindersForGuild,
-  getNextFireTime,
-  parseTime,
-} from "../services/reminder-scheduler";
-import { withRetry } from "../utils/retry";
+import { getRemindersForGuild, getNextFireTime } from "../services/reminder-scheduler";
 import { requireAdmin } from "../utils/permissions";
 import { errors } from "../actions/messages";
+import { buildActionContext } from "../actions/context";
+import { COMMAND_DEFAULT_PERMISSIONS } from "../actions/permissions";
+import { runInScope } from "../actions/queue";
+import { executeReminderAddAction, executeReminderDeleteAction, formatInterval } from "../actions/reminder.action";
+import { getScopeConfig } from "../config/guild-config";
+import { Scope } from "../config/scope";
 import { guildCommand } from "./shared";
 
 export const reminderCommand: Command = {
   topic: "admin",
   summary: "Repeating reminders posted to a channel",
   data: guildCommand("reminder", "Repeating reminders posted to this channel (admin)")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .setDefaultMemberPermissions(COMMAND_DEFAULT_PERMISSIONS.reminder)
     .addSubcommand((subcommand) =>
       subcommand
         .setName("add")
@@ -81,76 +76,35 @@ export const reminderCommand: Command = {
       return;
     }
 
-    if (!(await requireAdmin(interaction))) return;
-
+    // Reminders are guild-wide: they run in the main scope.
+    const scope: Scope = { guildId };
     const subcommand = interaction.options.getSubcommand();
 
     if (subcommand === "add") {
-      await handleAddReminder(interaction, guildId);
+      await handleAddReminder(interaction, scope);
     } else if (subcommand === "list") {
+      if (!(await requireAdmin(interaction))) return;
       await handleListReminders(interaction, guildId);
     } else if (subcommand === "delete") {
-      await handleDeleteReminder(interaction, guildId);
+      await handleDeleteReminder(interaction, scope);
     }
   },
 };
 
-async function handleAddReminder(
-  interaction: ChatInputCommandInteraction,
-  guildId: string
-): Promise<void> {
-  const text = interaction.options.getString("text", true);
-  const intervalMinutes = interaction.options.getInteger("every", true);
-  const fromTimeStr = interaction.options.getString("from", true);
-  const toTimeStr = interaction.options.getString("to", true);
-
-  // Validate time formats
-  const fromMinutes = parseTime(fromTimeStr);
-  const toMinutes = parseTime(toTimeStr);
-
-  if (fromMinutes === null) {
-    await interaction.reply({
-      content: `Invalid start time format: \`${fromTimeStr}\`. Use 24h format like \`10:00\` or \`09:30\`.`,
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  if (toMinutes === null) {
-    await interaction.reply({
-      content: `Invalid end time format: \`${toTimeStr}\`. Use 24h format like \`23:00\` or \`22:30\`.`,
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  await withRetry(() => interaction.deferReply({ flags: MessageFlags.Ephemeral }));
-
-  try {
-    const reminder = addReminder(interaction.client, {
-      guildId,
-      channelId: interaction.channelId,
-      creatorId: interaction.user.id,
-      text,
-      intervalMinutes,
-      fromTime: fromTimeStr,
-      toTime: toTimeStr,
-    });
-
-    const nextFire = getNextFireTime(reminder);
-    const nextFireTimestamp = Math.floor(nextFire / 1000);
-
-    await interaction.editReply({
-      content: `Reminder **#${reminder.id}** created!\n` +
-        `Will post every **${formatInterval(intervalMinutes)}** between **${fromTimeStr}** and **${toTimeStr}** UTC.\n` +
-        `Next: <t:${nextFireTimestamp}:R> (<t:${nextFireTimestamp}:f>)`,
-    });
-  } catch (error) {
-    console.error("[Reminder] Failed to add reminder:", error);
-    await interaction.editReply({
-      content: "Failed to create reminder. Please try again.",
-    });
-  }
+async function handleAddReminder(interaction: ChatInputCommandInteraction, scope: Scope): Promise<void> {
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
+  const input = {
+    channelId: interaction.channelId,
+    text: interaction.options.getString("text", true),
+    intervalMinutes: interaction.options.getInteger("every", true),
+    fromTime: interaction.options.getString("from", true),
+    toTime: interaction.options.getString("to", true),
+  };
+  const result = await runInScope(scope, () => executeReminderAddAction(context, input));
+  await interaction.reply({
+    content: result.success ? result.confirmText : result.error,
+    flags: MessageFlags.Ephemeral,
+  });
 }
 
 async function handleListReminders(
@@ -182,47 +136,12 @@ async function handleListReminders(
   });
 }
 
-async function handleDeleteReminder(
-  interaction: ChatInputCommandInteraction,
-  guildId: string
-): Promise<void> {
+async function handleDeleteReminder(interaction: ChatInputCommandInteraction, scope: Scope): Promise<void> {
+  const context = buildActionContext(interaction, scope, getScopeConfig(scope));
   const id = interaction.options.getInteger("id", true);
-
-  // Check if the reminder belongs to this guild
-  const reminders = getRemindersForGuild(guildId);
-  const reminder = reminders.find((r) => r.id === id);
-
-  if (!reminder) {
-    await interaction.reply({
-      content: `Reminder **#${id}** not found in this server.`,
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
-
-  const deleted = deleteReminder(id);
-
-  if (deleted) {
-    await interaction.reply({
-      content: `Reminder **#${id}** deleted.`,
-      flags: MessageFlags.Ephemeral,
-    });
-  } else {
-    await interaction.reply({
-      content: `Failed to delete reminder **#${id}**.`,
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-}
-
-function formatInterval(minutes: number): string {
-  if (minutes >= 60) {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    if (mins === 0) {
-      return `${hours}h`;
-    }
-    return `${hours}h ${mins}m`;
-  }
-  return `${minutes}m`;
+  const result = await runInScope(scope, () => executeReminderDeleteAction(context, { id }));
+  await interaction.reply({
+    content: result.success ? result.confirmText : result.error,
+    flags: MessageFlags.Ephemeral,
+  });
 }
