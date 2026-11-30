@@ -77,6 +77,9 @@ export const errors = {
   channelGone: (kind: ChannelKind) =>
     `⚠️ **The ${CHANNEL_LABEL[kind]} channel no longer exists.** An admin can pick a new one with ${cmd("setup channel")}.`,
 
+  channelPostFailed: (kind: ChannelKind) =>
+    `⚠️ **Could not post to the ${CHANNEL_LABEL[kind]} channel.** Check that the bot can send messages there, or ask an admin to pick another channel with ${cmd("setup channel")}.`,
+
   channelOutsideConfed: (channelId: string, confedName: string, categoryId: string) =>
     `⚠️ **<#${channelId}> is not in the ${confedName} category.** Pick a channel inside <#${categoryId}>, or move the channel there first.`,
 

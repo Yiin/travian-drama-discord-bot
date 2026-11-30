@@ -39,6 +39,11 @@ vi.mock("../../services/scout-requests", () => {
       if (request) Object.assign(request, { status: "done", reportUrl, messageId: request.messageId ?? "m1" });
       return request;
     }),
+    removeScoutRequest: vi.fn((_scope, id) => {
+      const index = requests.findIndex((r) => r.id === id);
+      if (index === -1) return undefined;
+      return requests.splice(index, 1)[0];
+    }),
   };
 });
 
@@ -85,12 +90,29 @@ describe("executeScoutRequestAction", () => {
     expect((await executeScoutRequestAction(admin, { coords: "3|4", note: "x" })).success).toBe(true);
   });
 
-  it("names the missing scout channel and a gone channel", async () => {
+  it("names the missing scout channel and a gone channel, removing the stored request", async () => {
     const noChannel = await executeScoutRequestAction(makeContext({ config: { serverKey: "k" } }), { coords: "1|1", note: "x" });
     expect(noChannel).toMatchObject({ success: false, error: expect.stringContaining("**No scouting channel yet.**") });
     vi.mocked(postScoutCard).mockResolvedValueOnce(false);
     const gone = await executeScoutRequestAction(makeContext({ config }), { coords: "1|1", note: "x" });
     expect(gone).toMatchObject({ success: false, error: expect.stringContaining("no longer exists") });
+    expect(store.removeScoutRequest).toHaveBeenCalledWith(SCOPE, 1);
+    expect(requests).toHaveLength(0);
+    expect(recordAction).not.toHaveBeenCalled();
+  });
+
+  it("removes the stored request and returns an error when posting the card throws", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(postScoutCard).mockRejectedValueOnce(new Error("Missing Permissions"));
+    const result = await executeScoutRequestAction(makeContext({ config }), { coords: "1|1", note: "x" });
+    errSpy.mockRestore();
+
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringContaining("**Could not post to the scouting channel.**"),
+    });
+    expect(store.removeScoutRequest).toHaveBeenCalledWith(SCOPE, 1);
+    expect(requests).toHaveLength(0);
     expect(recordAction).not.toHaveBeenCalled();
   });
 });

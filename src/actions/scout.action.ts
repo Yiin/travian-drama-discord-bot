@@ -10,6 +10,7 @@ import {
   getScoutRequest,
   markScoutDone,
   pruneScoutRequests,
+  removeScoutRequest,
   ScoutRequest,
   setScoutGoing,
 } from "../services/scout-requests";
@@ -55,10 +56,19 @@ export async function executeScoutRequestAction(
     requesterId: userId,
     scoutRoleId: config.scoutRoleId,
   });
-  pruneScoutRequests(scope);
-  if (!(await postScoutCard(context.client, scope, created))) {
+  let posted: boolean;
+  try {
+    posted = await postScoutCard(context.client, scope, created);
+  } catch (error) {
+    removeScoutRequest(scope, created.id);
+    console.error("[ScoutRequest] Failed to post scout card:", error);
+    return { success: false, error: errors.channelPostFailed("scout") };
+  }
+  if (!posted) {
+    removeScoutRequest(scope, created.id);
     return { success: false, error: errors.channelGone("scout") };
   }
+  pruneScoutRequests(scope);
   const request = getScoutRequest(scope, created.id) ?? created;
   const actionId = recordAction(scope, {
     type: "SCOUT_REQUEST_ADD",
