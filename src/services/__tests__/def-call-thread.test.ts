@@ -11,11 +11,13 @@ vi.mock("../map-data", () => ({
   villageLink: (_serverKey: string, _position: unknown, name: string) => name,
 }));
 vi.mock("../def-calls", () => ({
+  getRequestByChannelId: vi.fn(),
   updateChannelInfo: vi.fn(),
+  updateMessageId: vi.fn(),
   updateSummaryMessageId: vi.fn(),
 }));
 
-import { createDefCallThread } from "../def-calls-message";
+import { createDefCallThread, updateDefCallCard } from "../def-calls-message";
 import { updateChannelInfo, updateSummaryMessageId } from "../def-calls";
 
 const request = {
@@ -73,4 +75,54 @@ it("tries both deletions and preserves the creation error when cleanup fails", a
   expect(starter.delete).toHaveBeenCalledOnce();
   expect(console.error).toHaveBeenCalledWith(expect.any(String), threadError);
   expect(console.error).toHaveBeenCalledWith(expect.any(String), starterError);
+});
+
+it("rethrows 10008 silently on updateDefCallCard when starter message was deleted and throwOnMissing is set", async () => {
+  const err = Object.assign(new Error("Unknown Message"), { code: 10008 });
+  const parent = { messages: { fetch: vi.fn().mockRejectedValue(err) } };
+  const client = { channels: { fetch: vi.fn().mockResolvedValue(parent) } } as unknown as Client;
+  const withIds: DefCallRequest = { ...request, channelId: "thread", messageId: "card", summaryMessageId: "starter" };
+
+  await expect(updateDefCallCard(client, { guildId: "guild" }, withIds, { throwOnMissing: true })).rejects.toBe(err);
+  expect(console.error).not.toHaveBeenCalled();
+});
+
+it("rethrows 10003 silently on updateDefCallCard when thread channel was deleted and throwOnMissing is set", async () => {
+  const err = Object.assign(new Error("Unknown Channel"), { code: 10003 });
+  const client = { channels: { fetch: vi.fn().mockRejectedValue(err) } } as unknown as Client;
+  const withIds: DefCallRequest = { ...request, channelId: "deleted-thread", messageId: "card" };
+
+  await expect(updateDefCallCard(client, { guildId: "guild" }, withIds, { throwOnMissing: true })).rejects.toBe(err);
+  expect(console.error).not.toHaveBeenCalled();
+});
+
+it("rethrows 10008 silently on updateDefCallCard when card message was deleted and throwOnMissing is set", async () => {
+  const err = Object.assign(new Error("Unknown Message"), { code: 10008 });
+  const thread = {
+    isThread: () => true,
+    archived: false,
+    messages: { fetch: vi.fn().mockRejectedValue(err) },
+    send: vi.fn(),
+  };
+  const client = { channels: { fetch: vi.fn().mockResolvedValue(thread) } } as unknown as Client;
+  const withIds: DefCallRequest = { ...request, channelId: "thread", messageId: "deleted-card" };
+
+  await expect(updateDefCallCard(client, { guildId: "guild" }, withIds, { throwOnMissing: true })).rejects.toBe(err);
+  expect(thread.send).not.toHaveBeenCalled();
+  expect(console.error).not.toHaveBeenCalled();
+});
+
+it("swallows 10008 on updateDefCallCard by default and posts a fresh card when card message is gone", async () => {
+  const err = Object.assign(new Error("Unknown Message"), { code: 10008 });
+  const thread = {
+    isThread: () => true,
+    archived: false,
+    messages: { fetch: vi.fn().mockRejectedValue(err) },
+    send: vi.fn().mockResolvedValue({ id: "new-card" }),
+  };
+  const client = { channels: { fetch: vi.fn().mockResolvedValue(thread) } } as unknown as Client;
+  const withIds: DefCallRequest = { ...request, channelId: "thread", messageId: "deleted-card" };
+
+  await expect(updateDefCallCard(client, { guildId: "guild" }, withIds)).resolves.toBeUndefined();
+  expect(thread.send).toHaveBeenCalledOnce();
 });

@@ -43,6 +43,7 @@ import {
 import { formatTroops, percentOf, progressBar } from "../utils/format";
 import { upsertPanel, v2 } from "./panel";
 import { Scope } from "../config/scope";
+import { isDiscordMissingError } from "../utils/discord-errors";
 
 const ACCENT_OPEN = 0xf1c40f;
 const ACCENT_DONE = 0x248046;
@@ -225,12 +226,19 @@ export async function createDefCallThread(
   }
 }
 
-async function fetchThread(client: Client, channelId: string | undefined): Promise<ThreadChannel | null> {
+async function fetchThread(
+  client: Client,
+  channelId: string | undefined,
+  throwOnMissing = false,
+): Promise<ThreadChannel | null> {
   if (!channelId) return null;
   try {
     const channel = await client.channels.fetch(channelId);
     return channel && channel.isThread() ? channel : null;
-  } catch {
+  } catch (error) {
+    if (throwOnMissing && isDiscordMissingError(error)) {
+      throw error;
+    }
     return null;
   }
 }
@@ -240,6 +248,7 @@ async function syncStarterMessage(
   scope: Scope,
   request: DefCallRequest,
   content: string,
+  throwOnMissing = false,
 ): Promise<void> {
   const config = getScopeConfig(scope);
   if (!config.defCallsChannelId || !request.summaryMessageId) return;
@@ -251,8 +260,16 @@ async function syncStarterMessage(
       await message.edit({ content, allowedMentions: { parse: [] } });
     }
   } catch (error) {
+    if (throwOnMissing && isDiscordMissingError(error)) {
+      throw error;
+    }
     console.error("[DefCallsMessage] Error syncing starter message:", error);
   }
+}
+
+export interface UpdateDefCallCardOptions {
+  /** Rethrow Discord 10008 (Unknown Message) and 10003 (Unknown Channel) instead of swallowing them. */
+  throwOnMissing?: boolean;
 }
 
 /** Re-render the thread card in place. Posts a fresh card only when the old one is gone. */
@@ -260,15 +277,23 @@ export async function updateDefCallCard(
   client: Client,
   scope: Scope,
   request: DefCallRequest,
+  options?: UpdateDefCallCardOptions,
 ): Promise<void> {
+  const throwOnMissing = options?.throwOnMissing ?? false;
   if (!request.channelId) return;
   const config = getScopeConfig(scope);
   if (!config.serverKey) return;
 
   const village = await getVillageAt(config.serverKey, request.x, request.y);
-  await syncStarterMessage(client, scope, request, buildStarterContent(request, config.serverKey, config.serverTimezone, village));
+  await syncStarterMessage(
+    client,
+    scope,
+    request,
+    buildStarterContent(request, config.serverKey, config.serverTimezone, village),
+    throwOnMissing,
+  );
 
-  const thread = await fetchThread(client, request.channelId);
+  const thread = await fetchThread(client, request.channelId, throwOnMissing);
   if (!thread) return;
 
   const wasArchived = thread.archived;
@@ -276,7 +301,10 @@ export async function updateDefCallCard(
     // An archived thread cannot be edited; open it for the edit only.
     try {
       await thread.setArchived(false, "Updating the defense card");
-    } catch {
+    } catch (error) {
+      if (throwOnMissing && isDiscordMissingError(error)) {
+        throw error;
+      }
       return;
     }
   }
@@ -290,7 +318,10 @@ export async function updateDefCallCard(
         const message = await thread.messages.fetch(request.messageId);
         await message.edit(payload);
         edited = true;
-      } catch {
+      } catch (error) {
+        if (throwOnMissing && isDiscordMissingError(error)) {
+          throw error;
+        }
         edited = false;
       }
     }
@@ -300,6 +331,12 @@ export async function updateDefCallCard(
       if (data) updateMessageId(scope, data.requestId, message.id);
     }
   } catch (error) {
+    if (throwOnMissing && isDiscordMissingError(error)) {
+      if (wasArchived) {
+        await thread.setArchived(true, "Defense call closed").catch(() => {});
+      }
+      throw error;
+    }
     console.error("[DefCallsMessage] Error updating the card:", error);
   }
 
