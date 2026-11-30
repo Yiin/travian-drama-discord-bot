@@ -1,15 +1,22 @@
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Client } from "discord.js";
-import { ACCOUNT_LINK_BUTTON_PREFIX, SETUP_OPEN_BUTTON_ID, SETUP_PING_ADMIN_BUTTON_ID, errorButtons } from "../actions/messages";
+import {
+  ACCOUNT_LINK_BUTTON_PREFIX,
+  SETUP_OPEN_BUTTON_ID,
+  SETUP_PING_ADMIN_BUTTON_ID,
+  asConfirm,
+  errorButtons,
+} from "../actions/messages";
 import { checkConfigAdmin } from "../actions/permissions";
-import type { ActionContext, ActionError, ActionSuccess } from "../actions/types";
+import type { ActionContext, ActionSuccess, PlainActionResult } from "../actions/types";
 
 /** Errors the web layer gives before any action runs. Action errors come from `src/actions/messages.ts`. */
 export const webErrors = {
   signIn: "⚠️ **Sign in first.**",
   notFound: "⚠️ **Not found.** You are not a member of this server, or you cannot see this confed.",
   badOrigin: "⚠️ **Request blocked.** It did not come from this site.",
+  badBody: "⚠️ **Some fields are not valid.** Check them and try again.",
   tooMany: "⚠️ **Too many changes at once.** Wait a minute and try again.",
   notReady: "⚠️ **The bot is starting.** Try again in a moment.",
   signInNotConfigured: "Sign-in is not configured yet.",
@@ -66,14 +73,15 @@ function errorFix(error: string, context: ActionContext): ErrorFix | undefined {
 }
 
 export type ActionEnvelope =
-  | { ok: true; actionId?: number; confirm: string; audit: string; mentions: Mentions }
+  | { ok: true; actionId?: number; confirm: string; audit?: string; mentions: Mentions }
   | { ok: false; error: string; fix?: ErrorFix; mentions: Mentions };
 
 /**
  * The design's mutation envelope for any action result. Failures answer 200
  * with `ok: false`: the action ran and said no, the same as in Discord.
+ * Results that record no undo entry have no `actionId` and no `audit`.
  */
-export function actionEnvelope(context: ActionContext, result: ActionSuccess | ActionError): ActionEnvelope {
+export function actionEnvelope(context: ActionContext, result: ActionSuccess | PlainActionResult): ActionEnvelope {
   if (!result.success) {
     return {
       ok: false,
@@ -82,7 +90,11 @@ export function actionEnvelope(context: ActionContext, result: ActionSuccess | A
       mentions: resolveMentions(context.client, context.guildId, [result.error]),
     };
   }
-  const confirm = result.confirmText ?? result.actionText;
+  if (!("actionText" in result)) {
+    return { ok: true, confirm: result.confirmText, mentions: resolveMentions(context.client, context.guildId, [result.confirmText]) };
+  }
+  // The same reply the slash commands give.
+  const confirm = result.confirmText ?? asConfirm(result.actionText);
   return {
     ok: true,
     actionId: result.actionId,

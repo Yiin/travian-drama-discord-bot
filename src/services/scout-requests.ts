@@ -94,6 +94,10 @@ export function findScoutByMessageId(messageId: string): { scope: Scope; request
   return undefined;
 }
 
+export function getAllScoutRequests(scope: Scope): ScoutRequest[] {
+  return getGuildData(scope).requests;
+}
+
 export function getOpenScoutRequests(scope: Scope): ScoutRequest[] {
   return getGuildData(scope).requests.filter((r) => r.status === "open");
 }
