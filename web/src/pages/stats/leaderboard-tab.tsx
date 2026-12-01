@@ -25,9 +25,9 @@ export const dayTick = (at: number) => new Date(at).toLocaleDateString(undefined
 export const dayFull = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 /** `/stats leaderboard`: headline numbers, top 15 bars, troops per day, and the full sortable table. */
-export function LeaderboardTab({ scope, timeZone, onMember }: { scope: ScopeValue; timeZone?: string; onMember: (userId: string) => void }) {
-  const board = useQuery(leaderboardQuery(scope.guild.id, scope.confed));
-  const contrib = useQuery(contributionsQuery(scope.guild.id, scope.confed));
+export function LeaderboardTab({ scope, world, timeZone, onMember }: { scope: ScopeValue; world?: string; timeZone?: string; onMember: (userId: string) => void }) {
+  const board = useQuery(leaderboardQuery(scope.guild.id, scope.confed, world));
+  const contrib = useQuery(contributionsQuery(scope.guild.id, scope.confed, world));
 
   const rows = useMemo<Row[]>(
     () => (board.data?.entries ?? []).map((e) => ({ ...e, name: board.data?.users[e.userId]?.displayName ?? "Former member" })),

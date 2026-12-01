@@ -21,10 +21,11 @@ type AccountRow = Accounts["players"][number];
 type VillageRow = PlayerStats["villages"][number];
 
 /** `/stats players` (linked accounts) and `/stats player` (defense one game player received). */
-export function PlayersTab({ scope, player, onPlayer }: { scope: ScopeValue; player?: string; onPlayer: (name?: string) => void }) {
+export function PlayersTab({ scope, pastWorld, player, onPlayer }: { scope: ScopeValue; pastWorld?: boolean; player?: string; onPlayer: (name?: string) => void }) {
   const accounts = useQuery(accountsQuery(scope.guild.id));
   return (
     <div className="grid gap-4">
+      {pastWorld ? <p className="text-sm text-muted-foreground">Player stats come from the current map, so this tab shows the current world only.</p> : null}
       <PlayerSearch scope={scope} onPlayer={onPlayer} />
       {player ? <PlayerDetail scope={scope} name={player} onClose={() => onPlayer(undefined)} /> : null}
       {accounts.error ? (

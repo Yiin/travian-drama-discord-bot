@@ -10,6 +10,8 @@ export interface StatsSearch {
   village?: string;
   /** Player view: exact Travian player name. */
   player?: string;
+  /** Game world id (`ts31.x3.europe@2026-03-02`). Absent means the current world. */
+  world?: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 64) : undefined);
@@ -22,5 +24,6 @@ export function validateStatsSearch(search: Record<string, unknown>): StatsSearc
     user: user && /^\d+$/.test(user) ? user : undefined,
     village: str(search.village),
     player: str(search.player),
+    world: str(search.world),
   };
 }

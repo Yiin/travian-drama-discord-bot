@@ -23,16 +23,18 @@ type Row = VillageList["villages"][number];
 /** `/stats stacks` and `/stats village`: every defended village, and one village's contributors. */
 export function VillagesTab({
   scope,
+  world,
   village,
   onVillage,
   onMember,
 }: {
   scope: ScopeValue;
+  world?: string;
   village?: string;
   onVillage: (coords?: string) => void;
   onMember: (userId: string) => void;
 }) {
-  const list = useQuery(villagesQuery(scope.guild.id, scope.confed));
+  const list = useQuery(villagesQuery(scope.guild.id, scope.confed, world));
   const [coords, setCoords] = useState("");
 
   return (
@@ -49,7 +51,7 @@ export function VillagesTab({
           <Search /> Show
         </Button>
       </form>
-      {village ? <VillageDetail scope={scope} coords={village} onClose={() => onVillage(undefined)} onMember={onMember} /> : null}
+      {village ? <VillageDetail scope={scope} world={world} coords={village} onClose={() => onVillage(undefined)} onMember={onMember} /> : null}
       {list.error ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : !list.data ? (
@@ -98,8 +100,20 @@ const COLUMNS: ColumnDef<Row, any>[] = [
   { accessorKey: "totalTroops", header: "Troops", meta: { numeric: true }, cell: ({ getValue }) => formatTroops(getValue()) },
 ];
 
-function VillageDetail({ scope, coords, onClose, onMember }: { scope: ScopeValue; coords: string; onClose: () => void; onMember: (userId: string) => void }) {
-  const { data, error, refetch } = useQuery(villageStatsQuery(scope.guild.id, scope.confed, coords));
+function VillageDetail({
+  scope,
+  world,
+  coords,
+  onClose,
+  onMember,
+}: {
+  scope: ScopeValue;
+  world?: string;
+  coords: string;
+  onClose: () => void;
+  onMember: (userId: string) => void;
+}) {
+  const { data, error, refetch } = useQuery(villageStatsQuery(scope.guild.id, scope.confed, coords, world));
   return (
     <Card>
       <CardHeader className="justify-between">

@@ -22,10 +22,24 @@ import { toVillage } from "./shared";
 type VillageRow = UserStats["villages"][number];
 
 /** `/stats me` and `/stats user`: one member's total, villages and troops per day. */
-export function MemberTab({ scope, timeZone, userId, onUser }: { scope: ScopeValue; timeZone?: string; userId?: string; onUser: (userId?: string) => void }) {
-  const stats = useQuery(userStatsQuery(scope.guild.id, scope.confed, userId ?? "me"));
-  const board = useQuery(leaderboardQuery(scope.guild.id, scope.confed));
-  const contrib = useQuery(contributionsQuery(scope.guild.id, scope.confed));
+export function MemberTab({
+  scope,
+  world,
+  timeZone,
+  userId,
+  onUser,
+}: {
+  scope: ScopeValue;
+  world?: string;
+  timeZone?: string;
+  userId?: string;
+  onUser: (userId?: string) => void;
+}) {
+  const stats = useQuery(userStatsQuery(scope.guild.id, scope.confed, userId ?? "me", world));
+  const board = useQuery(leaderboardQuery(scope.guild.id, scope.confed, world));
+  const contrib = useQuery(contributionsQuery(scope.guild.id, scope.confed, world));
+  /** Adjustments write to the current world, so a past world hides them. */
+  const canAdjust = !!scope.hints?.isConfigAdmin && !world;
   const [adjustOpen, setAdjustOpen] = useState(false);
   const data = stats.data;
   const rank = data ? board.data?.entries.find((e) => e.userId === data.userId)?.rank : undefined;
@@ -44,7 +58,7 @@ export function MemberTab({ scope, timeZone, userId, onUser }: { scope: ScopeVal
             <UserRound /> Show mine
           </Button>
         ) : null}
-        {scope.hints?.isConfigAdmin && data ? (
+        {canAdjust && data ? (
           <Button size="sm" variant="secondary" onClick={() => setAdjustOpen(true)}>
             <SlidersHorizontal /> Adjust for this member
           </Button>
@@ -91,7 +105,7 @@ export function MemberTab({ scope, timeZone, userId, onUser }: { scope: ScopeVal
           )}
         </>
       )}
-      {scope.hints?.isConfigAdmin ? <AdjustStatsDialog scope={scope} open={adjustOpen} onOpenChange={setAdjustOpen} initialMember={option} /> : null}
+      {canAdjust ? <AdjustStatsDialog scope={scope} open={adjustOpen} onOpenChange={setAdjustOpen} initialMember={option} /> : null}
     </div>
   );
 }

@@ -23,7 +23,7 @@ export type PushStatus = Push["status"];
 export type Scout = InferResponseType<Scoped["scouts"]["$get"], 200>[number];
 export type ScoutStatus = Scout["status"];
 export type HistoryRow = InferResponseType<Scoped["history"]["$get"], 200>[number];
-export type PushLeaderRow = InferResponseType<Scoped["push-stats"]["$get"], 200>[number];
+export type PushLeaderRow = Exclude<InferResponseType<Scoped["push-stats"]["$get"], 200>, { ok: false }>[number];
 /** `getPlayerPushStats` (`src/services/push-stats.ts`), spelled out for the same 404 reason. */
 export interface PlayerPushStats {
   accountName: string;
