@@ -1,5 +1,6 @@
 import { Scope, scopeKey } from "../config/scope";
 import { docStore, transaction } from "../db";
+import { currentServerKey, currentWorld, resolveWorld, rowsInWorld, worldResolver, worldSince } from "./worlds";
 
 export interface PushStatsContribution {
   accountName: string; // In-game account name, NOT Discord userId
@@ -7,11 +8,16 @@ export interface PushStatsContribution {
   y: number;
   resources: number;
   timestamp: number;
+  /** Server key when the row was written; its world follows from key and time. Absent on rows from before worlds. */
+  serverKey?: string;
 }
 
 export interface GuildPushStats {
   contributions: PushStatsContribution[];
+  /** Last reset of any world, kept for the rollback image. */
   lastReset: number;
+  /** Last reset per world id. */
+  worldResets?: Record<string, number>;
 }
 
 /** One row per scope in `push_stats`. Was `data/push-stats.json`. */
@@ -26,6 +32,13 @@ function getDefaultGuildStats(): GuildPushStats {
 
 export function getGuildPushStats(scope: Scope): GuildPushStats {
   return store.get(scopeKey(scope)) ?? getDefaultGuildStats();
+}
+
+/** The scope's rows in one world (default: the current world). An unknown world id has no rows. */
+export function getWorldPushContributions(scope: Scope, worldId?: string): PushStatsContribution[] {
+  const world = resolveWorld(scope, worldId);
+  if (!world) return [];
+  return rowsInWorld(scope.guildId, getGuildPushStats(scope).contributions, world.id);
 }
 
 /**
@@ -46,6 +59,7 @@ export function recordPushContribution(
       y,
       resources,
       timestamp: Date.now(),
+      serverKey: currentServerKey(scope.guildId),
     });
     return stats;
   });
@@ -90,13 +104,13 @@ export interface PushLeaderboardEntry {
 /**
  * Get push leaderboard: players sorted by total resources sent (descending).
  */
-export function getPushLeaderboard(scope: Scope): PushLeaderboardEntry[] {
-  const stats = getGuildPushStats(scope);
+export function getPushLeaderboard(scope: Scope, worldId?: string): PushLeaderboardEntry[] {
+  const contributions = getWorldPushContributions(scope, worldId);
 
   // Aggregate by account name
   const byAccount = new Map<string, { totalResources: number; villages: Set<string> }>();
 
-  for (const c of stats.contributions) {
+  for (const c of contributions) {
     const entry = byAccount.get(c.accountName) || { totalResources: 0, villages: new Set() };
     entry.totalResources += c.resources;
     entry.villages.add(`${c.x}|${c.y}`);
@@ -132,14 +146,14 @@ export interface PlayerPushStats {
 /**
  * Get push stats for a specific player by account name.
  */
-export function getPlayerPushStats(scope: Scope, accountName: string): PlayerPushStats | null {
-  const stats = getGuildPushStats(scope);
+export function getPlayerPushStats(scope: Scope, accountName: string, worldId?: string): PlayerPushStats | null {
+  const contributions = getWorldPushContributions(scope, worldId);
 
   // Aggregate by village for this player
   const byVillage = new Map<string, PlayerPushVillage>();
   let totalResources = 0;
 
-  for (const c of stats.contributions) {
+  for (const c of contributions) {
     if (c.accountName !== accountName) continue;
 
     const key = `${c.x}|${c.y}`;
@@ -178,14 +192,14 @@ export interface VillagePushStats {
 /**
  * Get push stats for a specific village.
  */
-export function getVillagePushStats(scope: Scope, x: number, y: number): VillagePushStats | null {
-  const stats = getGuildPushStats(scope);
+export function getVillagePushStats(scope: Scope, x: number, y: number, worldId?: string): VillagePushStats | null {
+  const contributions = getWorldPushContributions(scope, worldId);
 
   // Aggregate by contributor for this village
   const byContributor = new Map<string, number>();
   let totalResources = 0;
 
-  for (const c of stats.contributions) {
+  for (const c of contributions) {
     if (c.x !== x || c.y !== y) continue;
 
     const current = byContributor.get(c.accountName) || 0;
@@ -212,20 +226,30 @@ export function getVillagePushStats(scope: Scope, x: number, y: number): Village
 }
 
 /**
- * Reset all push stats for a guild.
+ * Clear the scope's push stats in its current world. Rows of past worlds stay.
  */
 export function resetPushStats(scope: Scope): void {
-  store.put(scopeKey(scope), {
-    contributions: [],
-    lastReset: Date.now(),
+  const world = currentWorld(scope);
+  store.update(scopeKey(scope), (current) => {
+    const stats = current ?? getDefaultGuildStats();
+    const worldOf = worldResolver(scope.guildId);
+    const now = Date.now();
+    return {
+      ...stats,
+      contributions: stats.contributions.filter((c) => worldOf(c) !== world.id),
+      lastReset: now,
+      worldResets: { ...stats.worldResets, [world.id]: now },
+    };
   });
 }
 
 /**
- * Get the timestamp of last push stats reset.
+ * When the push stats of a world start (default: the current world).
  */
-export function getPushLastResetTime(scope: Scope): number {
-  return getGuildPushStats(scope).lastReset;
+export function getPushLastResetTime(scope: Scope, worldId?: string): number {
+  const world = resolveWorld(scope, worldId);
+  if (!world) return 0;
+  return worldSince(store.get(scopeKey(scope)), world);
 }
 
 /**
@@ -249,6 +273,7 @@ export function adjustContributionStats(
       y,
       resources: adjustment,
       timestamp: Date.now(),
+      serverKey: currentServerKey(scope.guildId),
     });
 
     return stats;
@@ -278,6 +303,7 @@ export function transferContributionStats(
       y,
       resources: -amount,
       timestamp: now,
+      serverKey: currentServerKey(scope.guildId),
     });
 
     // Add to target
@@ -287,6 +313,7 @@ export function transferContributionStats(
       y,
       resources: amount,
       timestamp: now,
+      serverKey: currentServerKey(scope.guildId),
     });
 
     return stats;
@@ -328,6 +355,7 @@ export function editGlobalStats(
       y: 0,
       resources: adjustment,
       timestamp: Date.now(),
+      serverKey: currentServerKey(scope.guildId),
     });
 
     store.put(scopeKey(scope), stats);
@@ -402,6 +430,7 @@ export function transferGlobalStats(
         y: village.y,
         resources: -village.resources,
         timestamp: now,
+        serverKey: currentServerKey(scope.guildId),
       });
 
       // Add to target
@@ -411,6 +440,7 @@ export function transferGlobalStats(
         y: village.y,
         resources: village.resources,
         timestamp: now,
+        serverKey: currentServerKey(scope.guildId),
       });
     }
 

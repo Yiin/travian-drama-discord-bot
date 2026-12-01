@@ -40,6 +40,19 @@ export const SCHEMA_MIGRATIONS: string[] = [
     );`,
     "CREATE INDEX IF NOT EXISTS web_sessions_expires ON web_sessions (expires_at);",
   ].join("\n"),
+  // Stats per game world (docs/web-dashboard/worlds.md).
+  [
+    docTable("worlds", "id", "\n    server_key TEXT NOT NULL,"),
+    "CREATE INDEX IF NOT EXISTS worlds_server_key ON worlds (server_key);",
+    // Each guild's server key when per-world stats began: stat rows written before then carry no key.
+    `CREATE TABLE IF NOT EXISTS stats_server_keys (
+      guild_id TEXT PRIMARY KEY,
+      server_key TEXT NOT NULL
+    );`,
+    `INSERT OR IGNORE INTO stats_server_keys (guild_id, server_key)
+      SELECT guild_id, json_extract(data, '$.serverKey') FROM guild_config
+      WHERE json_extract(data, '$.serverKey') IS NOT NULL;`,
+  ].join("\n"),
 ];
 
 /** Creates `meta` and applies every schema migration past `meta.schema_version`, each in its own transaction. */

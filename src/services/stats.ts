@@ -1,5 +1,6 @@
 import { Scope, scopeKey } from "../config/scope";
 import { docStore, transaction } from "../db";
+import { currentServerKey, currentWorld, resolveWorld, rowsInWorld, worldResolver, worldSince } from "./worlds";
 
 export interface StatsContribution {
   userId: string;
@@ -7,11 +8,16 @@ export interface StatsContribution {
   y: number;
   troops: number;
   timestamp: number;
+  /** Server key when the row was written; its world follows from key and time. Absent on rows from before worlds. */
+  serverKey?: string;
 }
 
 export interface GuildStats {
   contributions: StatsContribution[];
+  /** Last reset of any world, kept for the rollback image. */
   lastReset: number;
+  /** Last reset per world id. */
+  worldResets?: Record<string, number>;
 }
 
 /** One row per scope in `defense_stats`. Was `data/stats.json`. */
@@ -26,6 +32,13 @@ function getDefaultGuildStats(): GuildStats {
 
 export function getGuildStats(scope: Scope): GuildStats {
   return store.get(scopeKey(scope)) ?? getDefaultGuildStats();
+}
+
+/** The scope's rows in one world (default: the current world). An unknown world id has no rows. */
+export function getWorldContributions(scope: Scope, worldId?: string): StatsContribution[] {
+  const world = resolveWorld(scope, worldId);
+  if (!world) return [];
+  return rowsInWorld(scope.guildId, getGuildStats(scope).contributions, world.id);
 }
 
 /**
@@ -46,6 +59,7 @@ export function recordContribution(
       y,
       troops,
       timestamp: Date.now(),
+      serverKey: currentServerKey(scope.guildId),
     });
     return stats;
   });
@@ -90,13 +104,13 @@ export interface LeaderboardEntry {
 /**
  * Get leaderboard: users sorted by total troops sent (descending).
  */
-export function getLeaderboard(scope: Scope): LeaderboardEntry[] {
-  const stats = getGuildStats(scope);
+export function getLeaderboard(scope: Scope, worldId?: string): LeaderboardEntry[] {
+  const contributions = getWorldContributions(scope, worldId);
 
   // Aggregate by user
   const byUser = new Map<string, { totalTroops: number; villages: Set<string> }>();
 
-  for (const c of stats.contributions) {
+  for (const c of contributions) {
     const entry = byUser.get(c.userId) || { totalTroops: 0, villages: new Set() };
     entry.totalTroops += c.troops;
     entry.villages.add(`${c.x}|${c.y}`);
@@ -132,14 +146,14 @@ export interface UserStats {
 /**
  * Get stats for a specific user.
  */
-export function getUserStats(scope: Scope, userId: string): UserStats | null {
-  const stats = getGuildStats(scope);
+export function getUserStats(scope: Scope, userId: string, worldId?: string): UserStats | null {
+  const contributions = getWorldContributions(scope, worldId);
 
   // Aggregate by village for this user
   const byVillage = new Map<string, UserStatsVillage>();
   let totalTroops = 0;
 
-  for (const c of stats.contributions) {
+  for (const c of contributions) {
     if (c.userId !== userId) continue;
 
     const key = `${c.x}|${c.y}`;
@@ -178,14 +192,14 @@ export interface VillageStats {
 /**
  * Get stats for a specific village.
  */
-export function getVillageStats(scope: Scope, x: number, y: number): VillageStats | null {
-  const stats = getGuildStats(scope);
+export function getVillageStats(scope: Scope, x: number, y: number, worldId?: string): VillageStats | null {
+  const contributions = getWorldContributions(scope, worldId);
 
   // Aggregate by contributor for this village
   const byContributor = new Map<string, number>();
   let totalTroops = 0;
 
-  for (const c of stats.contributions) {
+  for (const c of contributions) {
     if (c.x !== x || c.y !== y) continue;
 
     const current = byContributor.get(c.userId) || 0;
@@ -221,13 +235,13 @@ export interface AllVillageStatsEntry {
 /**
  * Get all villages sorted by total troops (descending).
  */
-export function getAllVillageStats(scope: Scope): AllVillageStatsEntry[] {
-  const stats = getGuildStats(scope);
+export function getAllVillageStats(scope: Scope, worldId?: string): AllVillageStatsEntry[] {
+  const contributions = getWorldContributions(scope, worldId);
 
   // Aggregate by village
   const byVillage = new Map<string, { x: number; y: number; totalTroops: number; contributors: Set<string> }>();
 
-  for (const c of stats.contributions) {
+  for (const c of contributions) {
     const key = `${c.x}|${c.y}`;
     const entry = byVillage.get(key) || { x: c.x, y: c.y, totalTroops: 0, contributors: new Set() };
     entry.totalTroops += c.troops;
@@ -251,18 +265,29 @@ export function getAllVillageStats(scope: Scope): AllVillageStatsEntry[] {
 }
 
 /**
- * Reset all stats for a guild.
+ * Clear the scope's defense stats in its current world. Rows of past worlds stay.
  */
 export function resetStats(scope: Scope): void {
-  store.put(scopeKey(scope), {
-    contributions: [],
-    lastReset: Date.now(),
+  const world = currentWorld(scope);
+  store.update(scopeKey(scope), (current) => {
+    const stats = current ?? getDefaultGuildStats();
+    const worldOf = worldResolver(scope.guildId);
+    const now = Date.now();
+    return {
+      ...stats,
+      contributions: stats.contributions.filter((c) => worldOf(c) !== world.id),
+      lastReset: now,
+      worldResets: { ...stats.worldResets, [world.id]: now },
+    };
   });
 }
 
 /**
- * Get the timestamp of last reset.
+ * When the stats of a world start: its last reset, else the legacy reset time
+ * when it falls inside the world, else the world's start (0 when unknown).
  */
-export function getLastResetTime(scope: Scope): number {
-  return getGuildStats(scope).lastReset;
+export function getLastResetTime(scope: Scope, worldId?: string): number {
+  const world = resolveWorld(scope, worldId);
+  if (!world) return 0;
+  return worldSince(store.get(scopeKey(scope)), world);
 }
