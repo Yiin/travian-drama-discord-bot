@@ -11,8 +11,10 @@ import { executePushTransferAction } from "../../actions/push-transfer.action";
 import { validatePushConfig } from "../../actions/push-validation";
 import { getPush, listPushes, PUSH_STATUSES } from "../../queries/requests";
 import { getPlayerPushStats, getPushLeaderboard } from "../../services/push-stats";
+import { errors } from "../../actions/messages";
 import type { ScopedEnv } from "../env";
-import { count, countOrZero, idParam, notFound, readBody, runAction, userId } from "./request-shared";
+import { webError } from "../result";
+import { count, countOrZero, idParam, notFound, readBody, runAction, userId, worldParam } from "./request-shared";
 
 const accountName = z.string().trim().min(1);
 const createBody = z.object({ coords: z.string().min(1), amount: count });
@@ -91,9 +93,15 @@ export const scoped = new Hono<ScopedEnv>()
     const input = { requestId: id, fromAccount: body.data.from, toAccount: body.data.to };
     return runAction(c, () => executePushTransferAction(ctx, input), validatePushConfig(ctx.scope));
   })
-  .get("/push-stats", (c) => c.json(getPushLeaderboard(c.var.ctx.scope)))
+  .get("/push-stats", (c) => {
+    const world = worldParam(c);
+    if (!world) return webError(c, 400, errors.unknownWorld());
+    return c.json(getPushLeaderboard(c.var.ctx.scope, world));
+  })
   .get("/push-stats/players/:name", (c) => {
-    const stats = getPlayerPushStats(c.var.ctx.scope, c.req.param("name"));
+    const world = worldParam(c);
+    if (!world) return webError(c, 400, errors.unknownWorld());
+    const stats = getPlayerPushStats(c.var.ctx.scope, c.req.param("name"), world);
     return stats ? c.json(stats) : notFound(c);
   })
   .put("/push-stats/players/:name", async (c) => {

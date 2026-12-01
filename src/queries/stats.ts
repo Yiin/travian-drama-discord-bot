@@ -8,6 +8,7 @@ import {
   getVillageAt,
 } from "../services/map-data";
 import { getAccountForUser, getGuildPlayerData } from "../services/player-accounts";
+import { getGuildPushStats } from "../services/push-stats";
 import {
   getAllVillageStats,
   getGuildStats,
@@ -15,7 +16,9 @@ import {
   getLeaderboard,
   getUserStats,
   getVillageStats,
+  getWorldContributions,
 } from "../services/stats";
+import { currentWorld, scopeWorlds, type WorldInfo } from "../services/worlds";
 
 export interface LeaderboardRow {
   rank: number;
@@ -152,9 +155,24 @@ async function enrichCoords(serverKey: string | undefined, x: number, y: number)
   };
 }
 
-/** Defense leaderboard for a scope. Numbers match `/stats leaderboard`. */
-export function queryLeaderboard(scope: Scope): LeaderboardQueryResult {
-  const entries = getLeaderboard(scope);
+/** Worlds the scope has defense or push stats in, current world first. Feeds the world pickers. */
+export function queryWorlds(scope: Scope): WorldInfo[] {
+  return scopeWorlds(scope, [...getGuildStats(scope).contributions, ...getGuildPushStats(scope).contributions]);
+}
+
+/**
+ * Server key for village names and links. Only the current world's map matches
+ * its villages, so a past world shows bare coordinates.
+ */
+export function mapKeyForWorld(scope: Scope, worldId?: string): string | undefined {
+  const serverKey = getScopeConfig(scope).serverKey;
+  if (!worldId || worldId === currentWorld(scope).id) return serverKey;
+  return undefined;
+}
+
+/** Defense leaderboard for a scope in one world (default: current). Numbers match `/stats leaderboard`. */
+export function queryLeaderboard(scope: Scope, worldId?: string): LeaderboardQueryResult {
+  const entries = getLeaderboard(scope, worldId);
   const accounts = accountLookup(scope.guildId);
   let totalTroops = 0;
   const rows: LeaderboardRow[] = entries.map((entry, idx) => {
@@ -168,18 +186,18 @@ export function queryLeaderboard(scope: Scope): LeaderboardQueryResult {
     };
   });
   return {
-    lastReset: getLastResetTime(scope),
+    lastReset: getLastResetTime(scope, worldId),
     totalTroops,
     entries: rows,
   };
 }
 
 /** Defense stats for one member in a scope. Numbers match `/stats me` and `/stats user`. */
-export async function queryUserStats(scope: Scope, userId: string): Promise<UserStatsQueryResult> {
-  const serverKey = getScopeConfig(scope).serverKey;
-  const stats = getUserStats(scope, userId);
+export async function queryUserStats(scope: Scope, userId: string, worldId?: string): Promise<UserStatsQueryResult> {
+  const serverKey = mapKeyForWorld(scope, worldId);
+  const stats = getUserStats(scope, userId, worldId);
   const account = getAccountForUser(scope.guildId, userId);
-  const lastReset = getLastResetTime(scope);
+  const lastReset = getLastResetTime(scope, worldId);
   if (!stats) {
     return { userId, account, lastReset, totalTroops: 0, villageCount: 0, villages: [] };
   }
@@ -199,7 +217,10 @@ export async function queryUserStats(scope: Scope, userId: string): Promise<User
   };
 }
 
-/** Defense collected across every village of one Travian player. Numbers match `/stats player`. */
+/**
+ * Defense collected across every village of one Travian player. Numbers match `/stats player`.
+ * Current world only: the player and their villages come from the current map.
+ */
 export async function queryPlayerStats(scope: Scope, playerName: string): Promise<PlayerStatsQueryResult> {
   const serverKey = getScopeConfig(scope).serverKey;
   if (!serverKey) return { found: false, reason: "not-configured" };
@@ -244,9 +265,9 @@ export async function queryPlayerStats(scope: Scope, playerName: string): Promis
 }
 
 /** All defended villages ranked by total troops. Numbers match `/stats stacks`. */
-export async function queryAllVillageStats(scope: Scope): Promise<AllVillagesQueryResult> {
-  const serverKey = getScopeConfig(scope).serverKey;
-  const allVillages = getAllVillageStats(scope);
+export async function queryAllVillageStats(scope: Scope, worldId?: string): Promise<AllVillagesQueryResult> {
+  const serverKey = mapKeyForWorld(scope, worldId);
+  const allVillages = getAllVillageStats(scope, worldId);
   const totalTroops = allVillages.reduce((sum, v) => sum + v.totalTroops, 0);
   const villages: AllVillageStatsRow[] = await Promise.all(
     allVillages.map(async (v, idx) => ({
@@ -257,7 +278,7 @@ export async function queryAllVillageStats(scope: Scope): Promise<AllVillagesQue
     }))
   );
   return {
-    lastReset: getLastResetTime(scope),
+    lastReset: getLastResetTime(scope, worldId),
     totalTroops,
     villageCount: allVillages.length,
     villages,
@@ -265,9 +286,14 @@ export async function queryAllVillageStats(scope: Scope): Promise<AllVillagesQue
 }
 
 /** Contributors for one village. Numbers match `/stats village`. */
-export async function queryVillageStats(scope: Scope, x: number, y: number): Promise<VillageDetailQueryResult> {
-  const serverKey = getScopeConfig(scope).serverKey;
-  const stats = getVillageStats(scope, x, y);
+export async function queryVillageStats(
+  scope: Scope,
+  x: number,
+  y: number,
+  worldId?: string
+): Promise<VillageDetailQueryResult> {
+  const serverKey = mapKeyForWorld(scope, worldId);
+  const stats = getVillageStats(scope, x, y, worldId);
   const accounts = accountLookup(scope.guildId);
   const village = await enrichCoords(serverKey, x, y);
   if (!stats) {
@@ -285,14 +311,17 @@ export async function queryVillageStats(scope: Scope, x: number, y: number): Pro
   };
 }
 
-/** Raw contribution rows for time-series charts, optionally filtered by `[from, to]` ms timestamps. */
-export function queryContributions(scope: Scope, range?: { from?: number; to?: number }): ContributionsQueryResult {
-  const stats = getGuildStats(scope);
+/** Raw contribution rows of one world for time-series charts, optionally filtered by `[from, to]` ms timestamps. */
+export function queryContributions(
+  scope: Scope,
+  range?: { from?: number; to?: number },
+  worldId?: string
+): ContributionsQueryResult {
   const accounts = accountLookup(scope.guildId);
   const from = range?.from;
   const to = range?.to;
   const contributions: ContributionRow[] = [];
-  for (const c of stats.contributions) {
+  for (const c of getWorldContributions(scope, worldId)) {
     if (from !== undefined && c.timestamp < from) continue;
     if (to !== undefined && c.timestamp > to) continue;
     contributions.push({
@@ -305,7 +334,7 @@ export function queryContributions(scope: Scope, range?: { from?: number; to?: n
     });
   }
   return {
-    lastReset: stats.lastReset,
+    lastReset: getLastResetTime(scope, worldId),
     contributions,
   };
 }

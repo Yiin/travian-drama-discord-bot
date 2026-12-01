@@ -23,7 +23,7 @@ import { getPushRequestByChannelId } from "../services/push-requests";
 import { getVillageAt, formatVillageDisplay } from "../services/map-data";
 import { getScopeConfig } from "../config/guild-config";
 import { withRetry } from "../utils/retry";
-import { guildCommand } from "./shared";
+import { guildCommand, readWorldOption, respondWorldChoices, withWorldOption } from "./shared";
 import { formatResources } from "../utils/format";
 import { errors, failReply, failEdit } from "../actions/messages";
 import { confirmationEdit, asConfirm, channelUrl } from "../actions/messages";
@@ -75,24 +75,26 @@ export const pushCommand: Command = {
         .setName("stats")
         .setDescription("Push statistics")
         .addSubcommand((sub) =>
-          sub.setName("leaderboard").setDescription("Show players ranked by total resources sent")
+          withWorldOption(sub.setName("leaderboard").setDescription("Show players ranked by total resources sent"))
         )
         .addSubcommand((sub) =>
-          sub
-            .setName("player")
-            .setDescription("Show stats for a specific player")
-            .addStringOption((opt) =>
-              opt
-                .setName("name")
-                .setDescription("In-game player name")
-                .setRequired(true)
-                .setAutocomplete(true)
-            )
+          withWorldOption(
+            sub
+              .setName("player")
+              .setDescription("Show stats for a specific player")
+              .addStringOption((opt) =>
+                opt
+                  .setName("name")
+                  .setDescription("In-game player name")
+                  .setRequired(true)
+                  .setAutocomplete(true)
+              )
+          )
         )
         .addSubcommand((sub) =>
           sub
             .setName("edit")
-            .setDescription("Edit a player's global stats")
+            .setDescription("Edit a player's stats in the current world")
             .addStringOption((opt) =>
               opt
                 .setName("player")
@@ -221,6 +223,10 @@ export const pushCommand: Command = {
   async autocomplete(interaction: AutocompleteInteraction): Promise<void> {
     const focusedOption = interaction.options.getFocused(true);
     const subcommandGroup = interaction.options.getSubcommandGroup(false);
+    if (focusedOption.name === "world") {
+      await respondWorldChoices(interaction);
+      return;
+    }
 
     // Stats group uses global leaderboard for autocomplete
     if (subcommandGroup === "stats" && (focusedOption.name === "name" || focusedOption.name === "player" || focusedOption.name === "from")) {
@@ -581,18 +587,22 @@ async function handleStatsLeaderboard(interaction: ChatInputCommandInteraction):
     return;
   }
 
+  const world = await readWorldOption(interaction, scope);
+  if (!world) return;
+
   await withRetry(() => interaction.deferReply());
 
-  const leaderboard = getPushLeaderboard(scope);
+  const leaderboard = getPushLeaderboard(scope, world.id);
 
   if (leaderboard.length === 0) {
-    await interaction.editReply({ content: "No push stats." });
+    await interaction.editReply({ content: `No push stats in ${world.label}.` });
     return;
   }
 
   const embed = new EmbedBuilder()
     .setTitle(`Push Leaderboard${confedSuffix(scope)}`)
     .setColor(Colors.Gold)
+    .setFooter({ text: world.label })
     .setTimestamp();
 
   const lines: string[] = [];
@@ -617,21 +627,24 @@ async function handleStatsPlayer(interaction: ChatInputCommandInteraction): Prom
   }
 
   const playerName = interaction.options.getString("name", true);
+  const world = await readWorldOption(interaction, scope);
+  if (!world) return;
 
   await withRetry(() => interaction.deferReply());
 
-  const stats = getPlayerPushStats(scope, playerName);
+  const stats = getPlayerPushStats(scope, playerName, world.id);
 
   if (!stats) {
-    await interaction.editReply({ content: `No push stats for player **${playerName}**.` });
+    await interaction.editReply({ content: `No push stats for player **${playerName}** in ${world.label}.` });
     return;
   }
 
-  const config = getScopeConfig(scope);
+  const serverKey = world.mapKey;
 
   const embed = new EmbedBuilder()
     .setTitle(`Push stats: ${stats.accountName}`)
     .setColor(Colors.Gold)
+    .setFooter({ text: world.label })
     .setTimestamp();
 
   const lines: string[] = [];
@@ -641,10 +654,10 @@ async function handleStatsPlayer(interaction: ChatInputCommandInteraction): Prom
 
   for (const village of stats.villages.slice(0, 10)) {
     let villageLine = `(${village.x}|${village.y})`;
-    if (config.serverKey) {
-      const villageInfo = await getVillageAt(config.serverKey, village.x, village.y);
+    if (serverKey) {
+      const villageInfo = await getVillageAt(serverKey, village.x, village.y);
       if (villageInfo) {
-        villageLine = formatVillageDisplay(config.serverKey, villageInfo);
+        villageLine = formatVillageDisplay(serverKey, villageInfo);
       }
     }
     lines.push(`• ${villageLine} - ${formatResources(village.resources)}`);

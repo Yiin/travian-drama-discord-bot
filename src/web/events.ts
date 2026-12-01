@@ -44,6 +44,8 @@ export function invalidationFor(change: Change): Invalidation | null {
   // Reminder rows are keyed by reminder ID, which does not name the guild. The
   // event carries no data, so telling every guild is safe.
   if (change.table === "reminders") return { guildId: null, keys: [["reminders"]] };
+  // A new world start moves rows between worlds for every guild on that key.
+  if (change.table === "worlds") return { guildId: null, keys: [["stats"], ["push-stats"]] };
   return null;
 }
 

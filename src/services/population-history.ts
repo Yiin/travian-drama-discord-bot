@@ -1,5 +1,6 @@
 import { docStore } from "../db";
 import { VillageData } from "./map-data";
+import { noteMapSnapshot, worldAt } from "./worlds";
 
 const MAX_HISTORY_DAYS = 7;
 
@@ -84,6 +85,15 @@ export function captureSnapshot(serverKey: string, villages: VillageData[]): voi
     players: Array.from(playerMap.values()),
   };
 
+  // Map fallback for world starts: a population crash since the last snapshot means a new round.
+  const previous = loadHistory(serverKey).snapshots.find((s) => s.date !== today);
+  noteMapSnapshot(
+    serverKey,
+    previous && { population: totalPopulation(previous), timestamp: previous.timestamp },
+    totalPopulation(snapshot),
+    snapshot.timestamp
+  );
+
   store.update(serverKey, (current) => {
     const history: PopulationHistoryData = current ?? { serverKey, snapshots: [] };
 
@@ -106,15 +116,24 @@ export function captureSnapshot(serverKey: string, villages: VillageData[]): voi
   console.log(`[PopulationHistory] Captured snapshot for ${serverKey}: ${playerMap.size} players`);
 }
 
+function totalPopulation(snapshot: DailySnapshot): number {
+  return snapshot.players.reduce((sum, p) => sum + p.population, 0);
+}
+
+/** Snapshots of the server's current world only, newest first: a past round's population is no trend. */
+function currentWorldSnapshots(serverKey: string): DailySnapshot[] {
+  const since = worldAt(serverKey, Date.now()).startedAt ?? Number.NEGATIVE_INFINITY;
+  return loadHistory(serverKey).snapshots.filter((s) => s.timestamp >= since);
+}
+
 /**
  * Gets population history for a specific player by ID.
  * Returns array of { date, population, villageCount } ordered newest first.
  */
 export function getPlayerHistory(serverKey: string, playerId: number): PlayerPopulationTrend[] {
-  const history = loadHistory(serverKey);
   const results: PlayerPopulationTrend[] = [];
 
-  for (const snapshot of history.snapshots) {
+  for (const snapshot of currentWorldSnapshots(serverKey)) {
     const player = snapshot.players.find((p) => p.playerId === playerId);
     if (player) {
       results.push({
@@ -133,11 +152,10 @@ export function getPlayerHistory(serverKey: string, playerId: number): PlayerPop
  * Returns array of { date, population, villageCount } ordered newest first.
  */
 export function getPlayerHistoryByName(serverKey: string, playerName: string): PlayerPopulationTrend[] {
-  const history = loadHistory(serverKey);
   const results: PlayerPopulationTrend[] = [];
   const nameLower = playerName.toLowerCase();
 
-  for (const snapshot of history.snapshots) {
+  for (const snapshot of currentWorldSnapshots(serverKey)) {
     const player = snapshot.players.find((p) => p.playerName.toLowerCase() === nameLower);
     if (player) {
       results.push({

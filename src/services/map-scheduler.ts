@@ -5,6 +5,7 @@ import {
   recordMapDownloadFailure,
   recordMapDownloadSuccess,
 } from "./map-status";
+import { syncLobbyWorlds } from "./worlds";
 
 const DAILY_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -24,7 +25,9 @@ function getMsUntilNextUpdate(): number {
   return nextUpdate.getTime() - now.getTime();
 }
 
+/** Reads the lobby for new world starts first, so a reset found in this refresh's map data has its exact start. */
 export async function refreshServer(serverKey: string): Promise<void> {
+  await syncLobbyWorlds([serverKey]);
   try {
     await updateMapData(serverKey);
     recordMapDownloadSuccess(serverKey);
@@ -72,8 +75,10 @@ export function startScheduler(): void {
 
   console.log("[MapScheduler] Starting scheduler...");
 
-  // Update stale servers on startup
-  updateStaleServers().catch(console.error);
+  // Learn world starts and update stale servers on startup
+  syncLobbyWorlds()
+    .then(() => updateStaleServers())
+    .catch(console.error);
 
   // Schedule first update at 00:05 UTC
   const msUntilUpdate = getMsUntilNextUpdate();

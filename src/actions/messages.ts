@@ -105,6 +105,9 @@ export const errors = {
   otherAccountNotLinked: (userId: string) =>
     `⚠️ **<@${userId}> has no linked in-game account.** They can link it with ${cmd("account link")}.`,
 
+  unknownWorld: () =>
+    "⚠️ **That game world has no stats here.** Pick one from the list, or leave the world empty for the current one.",
+
   invalidCoords: () =>
     "⚠️ **Those are not coordinates.** Use the form `123|456` or `-45|89`.",
 
@@ -230,6 +233,8 @@ export const success = {
   accountReminderPostedHere: () => "✅ Reminder posted.",
 
   /** Finish setup. Discord swaps the panel for its "Setup complete" view; the web shows this text. */
+  statsReset: (worldLabel: string) => `✅ Defense stats for ${worldLabel} reset. Past worlds keep theirs.`,
+
   setupFinished: () => "✅ Setup complete. The panels are posted in the channels you set.",
 
   adminAlreadyPinged: () => "✅ An admin was already pinged in the last 10 minutes. Give them a moment.",

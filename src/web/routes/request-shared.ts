@@ -3,6 +3,7 @@ import { z } from "zod";
 import { errors } from "../../actions/messages";
 import { runInScope } from "../../actions/queue";
 import type { ActionSuccess, PlainActionResult } from "../../actions/types";
+import { resolveWorld } from "../../services/worlds";
 import { parseTroopCount } from "../../utils/parse-number";
 import type { ScopedEnv } from "../env";
 import { actionEnvelope, webError, webErrors } from "../result";
@@ -20,6 +21,11 @@ export const count = z.union([z.number(), z.string()]).transform((value, ctx) =>
   }
   return parsed;
 });
+
+/** The `?world=` id of a stats read, or the scope's current world when absent. Null when the id names no world. */
+export function worldParam(c: ScopedContext): string | null {
+  return resolveWorld(c.var.ctx.scope, c.req.query("world"))?.id ?? null;
+}
 
 /** Like `count`, but 0 is allowed too (set a total back to nothing). */
 export const countOrZero = z.union([z.literal(0), z.literal("0"), count]).transform((value) => Number(value));

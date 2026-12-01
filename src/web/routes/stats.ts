@@ -13,10 +13,12 @@ import {
   queryPlayerStats,
   queryUserStats,
   queryVillageStats,
+  queryWorlds,
 } from "../../queries/stats";
 import { parseCoords } from "../../utils/parse-coords";
 import { resolveUsers } from "../directory";
 import type { ScopedEnv } from "../env";
+import { worldParam } from "./request-shared";
 import { actionEnvelope, resolveMentions, webError, type ActionEnvelope } from "../result";
 
 function scopedContext(c: Context<ScopedEnv>): ActionContext {
@@ -69,9 +71,12 @@ const resetSchema = z.object({
 
 /** Defense stats (`/stats`): S/stats. */
 export const scoped = new Hono<ScopedEnv>()
+  .get("/stats/worlds", (c) => c.json(queryWorlds(c.var.ctx.scope)))
   .get("/stats/leaderboard", async (c) => {
     const ctx = scopedContext(c);
-    const data = queryLeaderboard(ctx.scope);
+    const world = worldParam(c);
+    if (!world) return webError(c, 400, errors.unknownWorld());
+    const data = queryLeaderboard(ctx.scope, world);
     const users = await resolveUsers(
       c.var.deps.directory,
       ctx.guildId,
@@ -84,8 +89,10 @@ export const scoped = new Hono<ScopedEnv>()
     const rawId = c.req.param("userId");
     const targetId = rawId === "me" ? ctx.userId : rawId;
     if (!/^\d+$/.test(targetId)) return webError(c, 400, "⚠️ **Invalid user ID.**");
+    const world = worldParam(c);
+    if (!world) return webError(c, 400, errors.unknownWorld());
     const [data, member] = await Promise.all([
-      queryUserStats(ctx.scope, targetId),
+      queryUserStats(ctx.scope, targetId, world),
       c.var.deps.directory.member(ctx.guildId, targetId).catch(() => null),
     ]);
     return c.json({
@@ -109,13 +116,17 @@ export const scoped = new Hono<ScopedEnv>()
   })
   .get("/stats/villages", async (c) => {
     const ctx = scopedContext(c);
-    return c.json(await queryAllVillageStats(ctx.scope));
+    const world = worldParam(c);
+    if (!world) return webError(c, 400, errors.unknownWorld());
+    return c.json(await queryAllVillageStats(ctx.scope, world));
   })
   .get("/stats/villages/:coords", async (c) => {
     const ctx = scopedContext(c);
     const coords = parseCoords(c.req.param("coords"));
     if (!coords) return webError(c, 400, errors.invalidCoords());
-    const data = await queryVillageStats(ctx.scope, coords.x, coords.y);
+    const world = worldParam(c);
+    if (!world) return webError(c, 400, errors.unknownWorld());
+    const data = await queryVillageStats(ctx.scope, coords.x, coords.y, world);
     const users = await resolveUsers(
       c.var.deps.directory,
       ctx.guildId,
@@ -129,7 +140,9 @@ export const scoped = new Hono<ScopedEnv>()
     const from = parseTimestampParam(q.from);
     const to = parseTimestampParam(q.to);
     if (!from.ok || !to.ok) return webError(c, 400, "⚠️ **Invalid time range.** Use a timestamp or ISO date.");
-    return c.json(queryContributions(ctx.scope, { from: from.value, to: to.value }));
+    const world = worldParam(c);
+    if (!world) return webError(c, 400, errors.unknownWorld());
+    return c.json(queryContributions(ctx.scope, { from: from.value, to: to.value }, world));
   })
   .post("/stats/adjust", jsonBody(adjustSchema), async (c) => {
     const ctx = scopedContext(c);

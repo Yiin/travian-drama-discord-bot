@@ -14,6 +14,7 @@ import {
 } from "../config/guild-config";
 import { categoryOf, Scope, sameScope, scopeOfChannel } from "../config/scope";
 import { updateMapData } from "../services/map-data";
+import { syncLobbyWorlds } from "../services/worlds";
 import { classifyMapError } from "../services/map-status";
 import { isValidTimezone } from "../utils/time";
 import { normalizeServerKey, isValidServerKey } from "../utils/server-key";
@@ -42,6 +43,7 @@ export async function applyServerKey(guildId: string, rawKey: string): Promise<S
   }
 
   setServerKey(guildId, serverKey);
+  await syncLobbyWorlds([serverKey]);
   try {
     await updateMapData(serverKey);
     return { ok: true, text: `✅ Travian server set to \`${serverKey}\`. Map data downloaded.` };

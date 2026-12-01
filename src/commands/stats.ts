@@ -22,7 +22,7 @@ import {
 } from "../services/stats";
 import { getVillageAt, getPlayerByExactName, searchPlayersByName, villageLink } from "../services/map-data";
 import { getAllPlayers } from "../services/player-accounts";
-import { guildCommand, requireScope } from "./shared";
+import { guildCommand, readWorldOption, requireScope, respondWorldChoices, withWorldOption } from "./shared";
 import { parseCoords } from "../utils/parse-coords";
 import { formatNumber } from "../utils/format";
 import { errors, cmd, failReply, confirmation, asConfirm } from "../actions/messages";
@@ -30,36 +30,41 @@ import { executeStatsAdjustAction } from "../actions/stats-adjust.action";
 import { executeStatsResetAction } from "../actions/stats-reset.action";
 import { runInScope } from "../actions/queue";
 import { buildActionContext } from "../actions/context";
+import { currentWorld, worldLabel } from "../services/worlds";
 
 export const statsCommand: Command = {
   topic: "info",
   summary: "Defense statistics: leaderboard, per user, per player, per village",
   data: guildCommand("stats", "Defense statistics")
-    .addSubcommand((sub) => sub.setName("leaderboard").setDescription("Members ranked by troops sent"))
-    .addSubcommand((sub) => sub.setName("me").setDescription("Your own troops sent, per village"))
+    .addSubcommand((sub) => withWorldOption(sub.setName("leaderboard").setDescription("Members ranked by troops sent")))
+    .addSubcommand((sub) => withWorldOption(sub.setName("me").setDescription("Your own troops sent, per village")))
     .addSubcommand((sub) =>
-      sub
-        .setName("user")
-        .setDescription("Troops sent by one member")
-        .addUserOption((opt) => opt.setName("user").setDescription("The member").setRequired(true))
+      withWorldOption(
+        sub
+          .setName("user")
+          .setDescription("Troops sent by one member")
+          .addUserOption((opt) => opt.setName("user").setDescription("The member").setRequired(true))
+      )
     )
     .addSubcommand((sub) =>
       sub
         .setName("player")
-        .setDescription("Defense collected by each village of a Travian player")
+        .setDescription("Defense collected by each village of a Travian player, current world")
         .addStringOption((opt) =>
           opt.setName("name").setDescription("Exact Travian player name").setRequired(true).setAutocomplete(true)
         )
     )
     .addSubcommand((sub) =>
-      sub
-        .setName("village")
-        .setDescription("Who sent defense to one village")
-        .addStringOption((opt) =>
-          opt.setName("coords").setDescription("Village coordinates, for example 123|456").setRequired(true)
-        )
+      withWorldOption(
+        sub
+          .setName("village")
+          .setDescription("Who sent defense to one village")
+          .addStringOption((opt) =>
+            opt.setName("coords").setDescription("Village coordinates, for example 123|456").setRequired(true)
+          )
+      )
     )
-    .addSubcommand((sub) => sub.setName("stacks").setDescription("Villages ranked by defense collected"))
+    .addSubcommand((sub) => withWorldOption(sub.setName("stacks").setDescription("Villages ranked by defense collected")))
     .addSubcommand((sub) => sub.setName("players").setDescription("Linked accounts with their Discord users and sitters"))
     .addSubcommand((sub) =>
       sub
@@ -73,9 +78,13 @@ export const statsCommand: Command = {
         )
         .addUserOption((opt) => opt.setName("for").setDescription("Credit this member instead of yourself"))
     )
-    .addSubcommand((sub) => sub.setName("reset").setDescription("Reset all defense stats here; inside a confed category, that confed's (admin)")),
+    .addSubcommand((sub) => sub.setName("reset").setDescription("Reset the current world's defense stats here; inside a confed category, that confed's (admin)")),
 
   async autocomplete(interaction: AutocompleteInteraction): Promise<void> {
+    if (interaction.options.getFocused(true).name === "world") {
+      await respondWorldChoices(interaction);
+      return;
+    }
     const guildId = interaction.guildId;
     const typed = interaction.options.getFocused().trim();
     const config = guildId ? getGuildConfig(guildId) : {};
@@ -133,17 +142,19 @@ async function handleLeaderboard(
   interaction: ChatInputCommandInteraction,
   scope: Scope
 ): Promise<void> {
-  const leaderboard = getLeaderboard(scope);
+  const world = await readWorldOption(interaction, scope);
+  if (!world) return;
+  const leaderboard = getLeaderboard(scope, world.id);
 
   if (leaderboard.length === 0) {
     await interaction.reply({
-      content: "⚠️ **No stats recorded yet.**",
+      content: `⚠️ **No stats recorded yet** in ${world.label}.`,
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
 
-  const lastReset = getLastResetTime(scope);
+  const lastReset = getLastResetTime(scope, world.id);
   const resetDate = new Date(lastReset).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -164,7 +175,7 @@ async function handleLeaderboard(
   const embed = new EmbedBuilder()
     .setTitle(`Defense Leaderboard${confedSuffix(scope)}`)
     .setDescription(lines.join("\n"))
-    .setFooter({ text: `Stats since ${resetDate}` })
+    .setFooter({ text: `${world.label} • Stats since ${resetDate}` })
     .setColor(0x5865f2);
 
   await interaction.reply({ embeds: [embed] });
@@ -175,14 +186,15 @@ async function handleUser(
   scope: Scope,
   user: User
 ): Promise<void> {
-  const config = getScopeConfig(scope);
-  const serverKey = config.serverKey;
+  const world = await readWorldOption(interaction, scope);
+  if (!world) return;
+  const serverKey = world.mapKey;
 
-  const userStats = getUserStats(scope, user.id);
+  const userStats = getUserStats(scope, user.id, world.id);
 
   if (!userStats) {
     await interaction.reply({
-      content: user.id === interaction.user.id ? "⚠️ **No troops recorded for you yet.**" : `⚠️ **No troops recorded for <@${user.id}> yet.**`,
+      content: user.id === interaction.user.id ? `⚠️ **No troops recorded for you yet** in ${world.label}.` : `⚠️ **No troops recorded for <@${user.id}> yet** in ${world.label}.`,
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -214,6 +226,7 @@ async function handleUser(
     .setDescription(
       `**Total:** ${formatNumber(userStats.totalTroops)} troops across ${userStats.villages.length} villages\n\n${lines.join("\n")}`
     )
+    .setFooter({ text: world.label })
     .setColor(0x5865f2)
     .setThumbnail(user.displayAvatarURL());
 
@@ -277,6 +290,8 @@ async function handleVillage(
   interaction: ChatInputCommandInteraction,
   scope: Scope
 ): Promise<void> {
+  const world = await readWorldOption(interaction, scope);
+  if (!world) return;
   const coordsInput = interaction.options.getString("coords", true);
   const coords = parseCoords(coordsInput);
 
@@ -288,14 +303,13 @@ async function handleVillage(
     return;
   }
 
-  const config = getScopeConfig(scope);
-  const serverKey = config.serverKey;
+  const serverKey = world.mapKey;
 
-  const villageStats = getVillageStats(scope, coords.x, coords.y);
+  const villageStats = getVillageStats(scope, coords.x, coords.y, world.id);
 
   if (!villageStats) {
     await interaction.reply({
-      content: `No stats recorded for (${coords.x}|${coords.y}).`,
+      content: `No stats recorded for (${coords.x}|${coords.y}) in ${world.label}.`,
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -329,6 +343,7 @@ async function handleVillage(
     .setDescription(
       `**Total:** ${formatNumber(villageStats.totalTroops)} troops from ${villageStats.contributors.length} defenders\n\n${lines.join("\n")}`
     )
+    .setFooter({ text: world.label })
     .setColor(0x5865f2);
 
   await interaction.editReply({ embeds: [embed] });
@@ -338,18 +353,19 @@ async function handleStacks(
   interaction: ChatInputCommandInteraction,
   scope: Scope
 ): Promise<void> {
-  const allVillages = getAllVillageStats(scope);
+  const world = await readWorldOption(interaction, scope);
+  if (!world) return;
+  const allVillages = getAllVillageStats(scope, world.id);
 
   if (allVillages.length === 0) {
     await interaction.reply({
-      content: "No stats recorded yet.",
+      content: `No stats recorded yet in ${world.label}.`,
       flags: MessageFlags.Ephemeral,
     });
     return;
   }
 
-  const config = getScopeConfig(scope);
-  const serverKey = config.serverKey;
+  const serverKey = world.mapKey;
 
   await interaction.deferReply();
 
@@ -382,7 +398,7 @@ async function handleStacks(
   const embed = new EmbedBuilder()
     .setTitle("Most Defended Villages")
     .setDescription(lines.join("\n"))
-    .setFooter({ text: `${allVillages.length} villages • ${formatNumber(totalTroops)} total troops` })
+    .setFooter({ text: `${world.label} • ${allVillages.length} villages • ${formatNumber(totalTroops)} total troops` })
     .setColor(0x5865f2);
 
   await interaction.editReply({ embeds: [embed] });
@@ -403,7 +419,7 @@ async function handleReset(
 ): Promise<void> {
   const confirmButton = new ButtonBuilder()
     .setCustomId(STATS_RESET_CONFIRM_ID)
-    .setLabel("Yes, reset all stats")
+    .setLabel("Yes, reset these stats")
     .setStyle(ButtonStyle.Danger);
 
   const cancelButton = new ButtonBuilder()
@@ -417,7 +433,7 @@ async function handleReset(
   );
 
   const response = await interaction.reply({
-    content: `Are you sure you want to reset all defense stats${confedSuffix(scope)}? This cannot be undone.`,
+    content: `Reset the defense stats${confedSuffix(scope)} for ${worldLabel(currentWorld(scope))}? Past worlds stay. This cannot be undone.`,
     components: [row],
     flags: MessageFlags.Ephemeral,
     withResponse: true,
