@@ -504,7 +504,7 @@ describe("defense stats endpoints and parity with /stats", () => {
     expect((await req(app, "POST", `/api/g/${DEV.guild}/main/stats/reset`, { cookie: adminCookie, body: { confirm: "nope" } })).status).toBe(400);
 
     const resetRes = await reqJson(app, "POST", `/api/g/${DEV.guild}/main/stats/reset`, { cookie: adminCookie, body: { confirm: "reset" } });
-    expect(resetRes).toMatchObject({ ok: true, confirm: "All stats have been reset." });
+    expect(resetRes).toMatchObject({ ok: true, confirm: expect.stringMatching(/^✅ Defense stats for ts31\.x3\.europe, .* reset\. Past worlds keep theirs\.$/) });
     expect(getLeaderboard({ guildId: DEV.guild })).toEqual([]);
   });
 });

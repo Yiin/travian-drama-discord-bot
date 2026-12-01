@@ -125,6 +125,7 @@ describe("map-scheduler status recording and concise logging", () => {
       }),
       needsRefresh: vi.fn(() => true),
     }));
+    vi.doMock("../worlds", () => ({ syncLobbyWorlds: vi.fn(async () => []) }));
 
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -159,6 +160,7 @@ describe("map-scheduler status recording and concise logging", () => {
       }),
       needsRefresh: vi.fn(() => true),
     }));
+    vi.doMock("../worlds", () => ({ syncLobbyWorlds: vi.fn(async () => []) }));
 
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

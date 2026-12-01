@@ -20,6 +20,7 @@ vi.mock("../../config/scope", () => ({
   scopeOfChannel: vi.fn().mockResolvedValue({ guildId: "g1" }),
 }));
 vi.mock("../../services/map-data", () => ({ updateMapData: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../../services/worlds", () => ({ syncLobbyWorlds: vi.fn().mockResolvedValue([]) }));
 vi.mock("../../services/defense-message", () => ({ updateGlobalMessage: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../services/def-calls-message", () => ({ refreshHubChannel: vi.fn().mockResolvedValue(undefined) }));
 

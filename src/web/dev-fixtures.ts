@@ -11,6 +11,10 @@ import { recordMapDownloadSuccess } from "../services/map-status";
 import { addSitter, setAccount } from "../services/player-accounts";
 import { addPushRequest, reportResourcesSent } from "../services/push-requests";
 import { addScoutRequest } from "../services/scout-requests";
+import type { PushStatsContribution } from "../services/push-stats";
+import type { StatsContribution } from "../services/stats";
+import { registerWorld, worldsOfKey } from "../services/worlds";
+import { docStore, transaction } from "../db";
 import { FakeMember, FakeMemberDirectory } from "./directory";
 import { createFakeClient } from "./fake-discord";
 
@@ -243,4 +247,45 @@ export function seedDevRequests(): void {
   addPushRequest(main, 2, 2, 2_000_000, u.requester, "Kestrel");
   reportResourcesSent(main, 1, "Bram", 1_250_000);
   addScoutRequest(main, { channelId: DEV.channels.scout, x: 101, y: -88, note: "Check for catas", requesterId: u.requester });
+}
+
+/** Start of the dev guild's past world (Sep 2025) and its current world (Nov 2026). */
+export const DEV_WORLD_STARTS = { past: Date.UTC(2025, 8, 1), current: Date.UTC(2026, 10, 1) } as const;
+
+/**
+ * Two known worlds of the dev server key and stats from before the current
+ * one: rows in the Sep 2025 world, and rows with no server key from before
+ * any known start (the "earlier" world). Runs once.
+ */
+export function seedDevWorlds(): void {
+  if (worldsOfKey(DEV_SERVER_KEY).length > 0) return;
+  registerWorld(DEV_SERVER_KEY, DEV_WORLD_STARTS.past, "lobby");
+  registerWorld(DEV_SERVER_KEY, DEV_WORLD_STARTS.current, "lobby");
+  const day = 24 * 60 * 60 * 1000;
+  const u = DEV.users;
+  const past = DEV_WORLD_STARTS.past;
+  const defense: StatsContribution[] = [
+    { userId: u.plain, x: 12, y: -34, troops: 4200, timestamp: past + 20 * day, serverKey: DEV_SERVER_KEY },
+    { userId: u.requester, x: 12, y: -34, troops: 2600, timestamp: past + 21 * day, serverKey: DEV_SERVER_KEY },
+    { userId: u.manager, x: -3, y: 57, troops: 3100, timestamp: past + 40 * day, serverKey: DEV_SERVER_KEY },
+    { userId: u.plain, x: 88, y: 2, troops: 900, timestamp: past + 90 * day, serverKey: DEV_SERVER_KEY },
+    // No server key and older than every known start: the "earlier" world.
+    { userId: u.manager, x: 2, y: 2, troops: 1500, timestamp: past - 60 * day },
+  ];
+  const push: PushStatsContribution[] = [
+    { accountName: "Kestrel", x: 2, y: 2, resources: 850_000, timestamp: past + 30 * day, serverKey: DEV_SERVER_KEY },
+    { accountName: "Ivy", x: 2, y: 2, resources: 400_000, timestamp: past + 31 * day, serverKey: DEV_SERVER_KEY },
+  ];
+  const defenseStore = docStore<{ contributions: StatsContribution[]; lastReset: number }>("defense_stats", "scope_key");
+  const pushStore = docStore<{ contributions: PushStatsContribution[]; lastReset: number }>("push_stats", "scope_key");
+  transaction(() => {
+    defenseStore.update(DEV.guild, (current) => ({
+      contributions: [...defense, ...(current?.contributions ?? [])],
+      lastReset: current?.lastReset ?? past - 90 * day,
+    }));
+    pushStore.update(DEV.guild, (current) => ({
+      contributions: [...push, ...(current?.contributions ?? [])],
+      lastReset: current?.lastReset ?? past - 90 * day,
+    }));
+  });
 }

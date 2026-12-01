@@ -8,6 +8,10 @@ vi.mock("../../db", async (importOriginal) => ({
   transaction: <T>(fn: () => T) => fn(),
 }));
 vi.mock("../../services/stats", () => ({ resetStats: vi.fn(), recordContribution: vi.fn() }));
+vi.mock("../../services/worlds", () => ({
+  currentWorld: () => ({ id: "ts1.x1.europe@2026-03-01", serverKey: "ts1.x1.europe", startedAt: Date.UTC(2026, 2, 1) }),
+  worldLabel: () => "ts1.x1.europe, started Mar 2026",
+}));
 vi.mock("../../services/action-history", () => ({ recordAction: vi.fn().mockReturnValue(7) }));
 vi.mock("../../services/push-stats", () => ({
   editGlobalStats: vi.fn().mockReturnValue({ success: true, previousAmount: 1000 }),
@@ -94,7 +98,10 @@ describe.each(adminCases)("%s", (_name, run, mutator) => {
 describe("texts", () => {
   const admin = makeContext(configAdmins.Administrator);
   it("keeps the old confirmations", async () => {
-    expect(executeStatsResetAction(admin)).toEqual({ success: true, confirmText: "All stats have been reset." });
+    expect(executeStatsResetAction(admin)).toEqual({
+      success: true,
+      confirmText: "✅ Defense stats for ts1.x1.europe, started Mar 2026 reset. Past worlds keep theirs.",
+    });
     expect(resetStats).toHaveBeenCalledWith(SCOPE);
     expect(executePushStatsEditAction(admin, { playerName: "John", amount: 2000 })).toMatchObject({
       confirmText: "✅ Changed **John** global stats: **1k** → **2k**.",

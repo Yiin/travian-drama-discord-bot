@@ -17,6 +17,7 @@ import {
   seedDevData,
   seedDevMap,
   seedDevRequests,
+  seedDevWorlds,
 } from "./dev-fixtures";
 import { installDevRestStub } from "./dev-rest";
 import { DEFAULT_PORT } from "./server";
@@ -36,6 +37,7 @@ async function main(): Promise<void> {
   seedDevData();
   await seedDevMap();
   seedDevRequests();
+  seedDevWorlds();
 
   const port = Number(process.env.PORT) || DEFAULT_PORT;
   const app = createWebApp({
