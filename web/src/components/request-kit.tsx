@@ -394,7 +394,7 @@ export function ContributionList({
           </li>
         ) : (
           <li key={row.account} className="group relative flex min-h-9 items-center gap-3 overflow-hidden rounded-md px-2 text-sm">
-            <span aria-hidden className="absolute inset-y-1 left-0 rounded-md bg-muted/70" style={{ width: `${Math.max(4, (row.amount / top) * 100)}%` }} />
+            <span aria-hidden className="absolute inset-y-1 left-0 rounded-md bg-primary/40" style={{ width: `${Math.max(4, (row.amount / top) * 100)}%` }} />
             <span className="relative min-w-0 flex-1 truncate font-medium">{row.account}</span>
             <span className="relative tabular-nums">{formatAmount(row.amount, unit)}</span>
             {canEdit(row.account) ? (
