@@ -119,7 +119,7 @@
             },
             {
               "path": "push stats edit",
-              "description": "Edit a player's global stats"
+              "description": "Edit a player's stats in the current world"
             },
             {
               "path": "push stats transfer",
@@ -213,7 +213,7 @@
             },
             {
               "path": "stats player",
-              "description": "Defense collected by each village of a Travian player"
+              "description": "Defense collected by each village of a Travian player, current world"
             },
             {
               "path": "stats village",
@@ -233,7 +233,7 @@
             },
             {
               "path": "stats reset",
-              "description": "Reset all defense stats here; inside a confed category, that confed's (admin)"
+              "description": "Reset the current world's defense stats here; inside a confed category, that confed's (admin)"
             }
           ]
         },

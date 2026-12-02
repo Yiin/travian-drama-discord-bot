@@ -198,12 +198,13 @@ describe("api", () => {
     const worlds = (await get("/stats/worlds")).body as { id: string; label: string; current: boolean }[];
     expect(worlds.map((w) => w.current)).toEqual([true, false, false]);
     expect(worlds[1].label).toMatch(/started Sep 2025$/);
-    const current = (await get("/stats/leaderboard")).body;
+    type Board = { totalTroops: number };
+    const current = (await get("/stats/leaderboard")).body as Board;
     expect(await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[0].id)}`)).toEqual({ status: 200, body: current });
-    const past = (await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[1].id)}`)).body;
+    const past = (await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[1].id)}`)).body as Board;
     expect(past.totalTroops).toBe(4200 + 2600 + 3100 + 900);
     expect(current.totalTroops).not.toBe(past.totalTroops);
-    const earlier = (await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[2].id)}`)).body;
+    const earlier = (await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[2].id)}`)).body as Board;
     expect(earlier.totalTroops).toBe(1500);
     const pastPush = (await get(`/push-stats?world=${encodeURIComponent(worlds[1].id)}`)).body as { accountName: string }[];
     expect(pastPush.map((r) => r.accountName)).toEqual(["Kestrel", "Ivy"]);
