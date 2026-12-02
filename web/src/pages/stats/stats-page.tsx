@@ -46,7 +46,7 @@ export function StatsPage({ search }: { search: StatsSearch }) {
             {worlds ? (
               <NativeSelect
                 aria-label="Game world"
-                className="max-sm:w-full sm:w-72"
+                className="max-sm:w-full sm:w-auto"
                 value={world ?? current?.id ?? ""}
                 onChange={(e) => {
                   const picked = worlds.find((w) => w.id === e.target.value);

@@ -269,6 +269,10 @@ export function seedDevWorlds(): void {
     { userId: u.requester, x: 12, y: -34, troops: 2600, timestamp: past + 21 * day, serverKey: DEV_SERVER_KEY },
     { userId: u.manager, x: -3, y: 57, troops: 3100, timestamp: past + 40 * day, serverKey: DEV_SERVER_KEY },
     { userId: u.plain, x: 88, y: 2, troops: 900, timestamp: past + 90 * day, serverKey: DEV_SERVER_KEY },
+    // The current world, so its leaderboard is not empty.
+    { userId: u.manager, x: 12, y: -34, troops: 1800, timestamp: DEV_WORLD_STARTS.current + 9 * day, serverKey: DEV_SERVER_KEY },
+    { userId: u.requester, x: -3, y: 57, troops: 1250, timestamp: DEV_WORLD_STARTS.current + 15 * day, serverKey: DEV_SERVER_KEY },
+    { userId: u.manager, x: 88, y: 2, troops: 600, timestamp: DEV_WORLD_STARTS.current + 22 * day, serverKey: DEV_SERVER_KEY },
     // No server key and older than every known start: the "earlier" world.
     { userId: u.manager, x: 2, y: 2, troops: 1500, timestamp: past - 60 * day },
   ];
