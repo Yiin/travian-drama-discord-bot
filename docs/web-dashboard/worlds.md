@@ -1,6 +1,6 @@
 # Stats per game world
 
-Travian reuses server keys. `ts30.x3.europe` in November 2026 is a new round, not the one from last winter. So every stat belongs to one **world**: a server key plus the time that round started. The bot and the web show the current world by default. Past worlds stay readable through a world picker on the web Stats page and a `world` option on `/stats` and `/push stats`.
+Travian reuses server keys. `ts30.x3.europe` in November 2026 is a new round, not the one from last winter. So every stat belongs to one **world**: a server key plus the time that round started. The bot and the web show the current world by default. Past worlds stay readable through a world picker on the web Stats page and the Push stats tab, and a `world` option on `/stats` and `/push stats`.
 
 ## How the bot knows when a world started
 

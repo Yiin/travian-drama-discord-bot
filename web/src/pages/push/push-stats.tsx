@@ -15,6 +15,7 @@ import {
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VillageChip } from "@/components/village-chip";
+import { WorldPicker } from "@/components/world-picker";
 import { useAction } from "@/lib/actions";
 import { apiSend } from "@/lib/api";
 import { parseAmount } from "@/lib/amount";
@@ -30,6 +31,7 @@ import {
   type PushLeaderRow,
 } from "@/lib/requests";
 import { cn } from "@/lib/utils";
+import { worldsQuery } from "../stats/api";
 import { AccountField } from "./push-dialogs";
 
 type Ranked = PushLeaderRow & { rank: number };
@@ -66,24 +68,50 @@ function Rank({ rank }: { rank: number }) {
   );
 }
 
-/** Push stats (`/push stats …`): who pushed the most resources in this confed. */
+/** Push stats (`/push stats …`): who pushed the most resources in this confed, per game world. */
 export function PushStats() {
   const { guildId, confed } = usePageScope();
   const { isConfigAdmin } = useRights();
-  const query = useQuery(pushStatsQuery(guildId, confed));
+  const { data: worlds } = useQuery(worldsQuery(guildId, confed));
+  /** The picked past world, or undefined for the current one (the server's default). */
+  const [world, setWorld] = useState<string | undefined>();
+  const query = useQuery(pushStatsQuery(guildId, confed, world));
   const [player, setPlayer] = useState<string | null>(null);
   const rows: Ranked[] = (query.data ?? []).map((r, i) => ({
     ...r,
     rank: i + 1,
   }));
 
+  const picker = worlds ? (
+    <div className="mb-3 flex">
+      <WorldPicker
+        worlds={worlds}
+        value={world}
+        onChange={(picked) => {
+          setWorld(picked);
+          setPlayer(null);
+        }}
+      />
+    </div>
+  ) : null;
+
   if (query.error)
     return (
-      <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      <>
+        {picker}
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      </>
     );
-  if (query.isPending) return <ListSkeleton rows={4} />;
+  if (query.isPending)
+    return (
+      <>
+        {picker}
+        <ListSkeleton rows={4} />
+      </>
+    );
   return (
     <>
+      {picker}
       <DataTable
         data={rows}
         columns={columns}
@@ -115,14 +143,16 @@ export function PushStats() {
           </button>
         )}
       />
-      {isConfigAdmin ? (
+      {isConfigAdmin && !world ? (
         <p className="mt-3 text-xs text-muted-foreground">
           Open a player to set or transfer their total. Those changes cannot be
           undone.
         </p>
       ) : null}
       <Sheet open={player !== null} onOpenChange={(o) => !o && setPlayer(null)}>
-        {player ? <PlayerSheet name={player} onMoved={setPlayer} /> : null}
+        {player ? (
+          <PlayerSheet name={player} world={world} onMoved={setPlayer} />
+        ) : null}
       </Sheet>
     </>
   );
@@ -130,14 +160,17 @@ export function PushStats() {
 
 function PlayerSheet({
   name,
+  world,
   onMoved,
 }: {
   name: string;
+  /** A past world, or undefined for the current one. Edits only apply to the current world. */
+  world?: string;
   onMoved: (name: string) => void;
 }) {
   const { guildId, confed } = usePageScope();
   const { isConfigAdmin } = useRights();
-  const query = useQuery(playerPushStatsQuery(guildId, confed, name));
+  const query = useQuery(playerPushStatsQuery(guildId, confed, name, world));
   const [dialog, setDialog] = useState<"set" | "transfer" | null>(null);
   const stats = query.data;
   const villages = [...(stats?.villages ?? [])].sort(
@@ -176,7 +209,7 @@ function PlayerSheet({
                     key={`${v.x}|${v.y}`}
                     className="flex min-h-9 items-center justify-between gap-3 rounded-md px-2 text-sm odd:bg-muted/50"
                   >
-                    <StatsVillage x={v.x} y={v.y} />
+                    <StatsVillage x={v.x} y={v.y} pastWorld={!!world} />
                     <span className="tabular-nums">
                       {formatResources(v.resources)}
                     </span>
@@ -185,7 +218,7 @@ function PlayerSheet({
               </ul>
             )}
           </section>
-          {isConfigAdmin ? (
+          {isConfigAdmin && !world ? (
             <div className="flex flex-wrap gap-2 border-t pt-4">
               <Button
                 size="sm"
@@ -224,11 +257,14 @@ function PlayerSheet({
   );
 }
 
-/** Push stats keep only coordinates; the map data names the village. */
-function StatsVillage({ x, y }: { x: number; y: number }) {
+/**
+ * Push stats keep only coordinates; the map data names the village. The map is
+ * the current world's, so a past world shows bare coordinates.
+ */
+function StatsVillage({ x, y, pastWorld }: { x: number; y: number; pastWorld: boolean }) {
   const { guildId } = usePageScope();
   const serverKey = useServerKey();
-  const { data } = useQuery(lookupQuery(guildId, `${x}|${y}`));
+  const { data } = useQuery({ ...lookupQuery(guildId, `${x}|${y}`), enabled: !pastWorld });
   const v = data?.kind === "village" ? data.village : null;
   const village = v
     ? {
@@ -238,7 +274,7 @@ function StatsVillage({ x, y }: { x: number; y: number }) {
         population: v.population,
       }
     : null;
-  return <VillageChip village={toVillage({ x, y, village }, serverKey)} />;
+  return <VillageChip village={toVillage({ x, y, village }, pastWorld ? null : serverKey)} />;
 }
 
 function Stat({

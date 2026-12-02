@@ -72,17 +72,20 @@ export function pushQuery(guildId: string, confed: string, id: number) {
   });
 }
 
-export function pushStatsQuery(guildId: string, confed: string) {
+/** `?world=` for a past world; no world means the current one. */
+const worldQuery = (world?: string) => (world ? `?world=${encodeURIComponent(world)}` : "");
+
+export function pushStatsQuery(guildId: string, confed: string, world?: string) {
   return queryOptions({
-    queryKey: ["push-stats", guildId, confed],
-    queryFn: () => apiGet<PushLeaderRow[]>(scoped(guildId, confed, "push-stats")),
+    queryKey: ["push-stats", guildId, confed, world ?? ""],
+    queryFn: () => apiGet<PushLeaderRow[]>(scoped(guildId, confed, `push-stats${worldQuery(world)}`)),
   });
 }
 
-export function playerPushStatsQuery(guildId: string, confed: string, name: string) {
+export function playerPushStatsQuery(guildId: string, confed: string, name: string, world?: string) {
   return queryOptions({
-    queryKey: ["push-stats", guildId, confed, "player", name],
-    queryFn: () => apiGet<PlayerPushStats>(scoped(guildId, confed, `push-stats/players/${encodeURIComponent(name)}`)),
+    queryKey: ["push-stats", guildId, confed, "player", name, world ?? ""],
+    queryFn: () => apiGet<PlayerPushStats>(scoped(guildId, confed, `push-stats/players/${encodeURIComponent(name)}${worldQuery(world)}`)),
   });
 }
 
