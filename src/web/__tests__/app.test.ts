@@ -3,7 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createWebApp, type AppType, type WebAppOptions } from "../app";
-import { createDevClient, createDevDirectory, DEV, seedDevData } from "../dev-fixtures";
+import { createDevClient, createDevDirectory, DEV, seedDevData, seedDevWorlds } from "../dev-fixtures";
 import { invalidationFor } from "../events";
 import { OAUTH_COOKIE } from "../auth";
 import { SESSION_COOKIE } from "../session";
@@ -185,6 +185,29 @@ describe("api", () => {
     setServerTimezone(DEV.guild, "Europe/Vilnius");
     expect(await zone()).toBe("Europe/Vilnius");
     setServerTimezone(DEV.guild, null);
+  });
+
+  it("lists worlds and reads stats from the current world unless one is picked", async () => {
+    seedDevWorlds();
+    const app = makeApp();
+    const cookie = await signIn(app, DEV.users.plain);
+    const get = async (path: string) => {
+      const res = await app.request(`/api/g/${DEV.guild}/main${path}`, { headers: { Cookie: cookie } });
+      return { status: res.status, body: await res.json() };
+    };
+    const worlds = (await get("/stats/worlds")).body as { id: string; label: string; current: boolean }[];
+    expect(worlds.map((w) => w.current)).toEqual([true, false, false]);
+    expect(worlds[1].label).toMatch(/started Sep 2025$/);
+    const current = (await get("/stats/leaderboard")).body;
+    expect(await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[0].id)}`)).toEqual({ status: 200, body: current });
+    const past = (await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[1].id)}`)).body;
+    expect(past.totalTroops).toBe(4200 + 2600 + 3100 + 900);
+    expect(current.totalTroops).not.toBe(past.totalTroops);
+    const earlier = (await get(`/stats/leaderboard?world=${encodeURIComponent(worlds[2].id)}`)).body;
+    expect(earlier.totalTroops).toBe(1500);
+    const pastPush = (await get(`/push-stats?world=${encodeURIComponent(worlds[1].id)}`)).body as { accountName: string }[];
+    expect(pastPush.map((r) => r.accountName)).toEqual(["Kestrel", "Ivy"]);
+    expect((await get("/stats/leaderboard?world=nope@2020-01-01")).status).toBe(400);
   });
 
   it("gives 404 for a hidden confed, an unknown confed and a foreign guild", async () => {
