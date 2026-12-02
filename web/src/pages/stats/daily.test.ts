@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dailyTotals, dayKey } from "./daily";
+import { dailyTotals, dayKey, weekTotal } from "./daily";
 
 describe("dayKey", () => {
   it("uses the server zone, not UTC", () => {
@@ -35,5 +35,18 @@ describe("dailyTotals", () => {
 
   it("returns nothing for no rows", () => {
     expect(dailyTotals([], "UTC")).toEqual([]);
+  });
+});
+
+describe("weekTotal", () => {
+  it("sums the 7 days that end at the given time", () => {
+    const end = Date.UTC(2026, 5, 30, 12);
+    const rows = [
+      { timestamp: end, troops: 10 },
+      { timestamp: end - 6 * 86_400_000, troops: 20 },
+      { timestamp: end - 7 * 86_400_000, troops: 40 },
+      { timestamp: end + 1, troops: 80 },
+    ];
+    expect(weekTotal(rows, end)).toBe(30);
   });
 });

@@ -1,8 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/page-header";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WorldPicker } from "@/components/world-picker";
 import { useScope } from "@/lib/scope";
 import { useServerTimezone } from "@/lib/server-timezone";
 import { StatsAdminActions } from "./admin-actions";
@@ -44,21 +44,7 @@ export function StatsPage({ search }: { search: StatsSearch }) {
         actions={
           <>
             {worlds ? (
-              <NativeSelect
-                aria-label="Game world"
-                className="max-sm:w-full sm:w-auto"
-                value={world ?? current?.id ?? ""}
-                onChange={(e) => {
-                  const picked = worlds.find((w) => w.id === e.target.value);
-                  void navigate({ to: ".", search: { tab: search.tab, world: picked && !picked.current ? picked.id : undefined } });
-                }}
-              >
-                {worlds.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.current ? `${w.label} (current)` : w.label}
-                  </option>
-                ))}
-              </NativeSelect>
+              <WorldPicker worlds={worlds} value={world} onChange={(picked) => void navigate({ to: ".", search: { tab: search.tab, world: picked } })} />
             ) : null}
             {scope.hints?.isConfigAdmin && !world ? <StatsAdminActions scope={scope} confedName={confedName} /> : null}
           </>

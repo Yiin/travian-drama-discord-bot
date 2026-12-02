@@ -13,11 +13,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatTroops } from "@/lib/format";
 import type { ScopeValue } from "@/lib/scope";
 import { contributionsQuery, leaderboardQuery, type Contributions, type Leaderboard } from "./api";
-import { dailyTotals } from "./daily";
+import { dailyTotals, weekTotal } from "./daily";
 
 type Row = Leaderboard["entries"][number] & { name: string };
 
-const DAY = 86_400_000;
 const TOP = 15;
 
 /** Day labels: points sit at UTC midnight of the server-zone day (`dailyTotals`). */
@@ -49,7 +48,7 @@ export function LeaderboardTab({ scope, world, timeZone, onMember }: { scope: Sc
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Troops sent" value={formatTroops(board.data.totalTroops)} />
         <StatTile label="Members who sent" value={formatTroops(rows.length)} />
-        <StatTile label="Last 7 days" value={contrib.data ? formatTroops(lastDays(contrib.data, 7)) : "…"} className="max-sm:col-span-2" />
+        <WeekTile contributions={contrib.data} pastWorld={!!world} timeZone={timeZone} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -126,9 +125,22 @@ export function DailyChart({ contributions, error, timeZone, userId }: { contrib
   return <TrendChart points={points} label="Troops per day" formatValue={formatTroops} formatTick={dayTick} formatAt={dayFull} height={320} />;
 }
 
-function lastDays(data: Contributions, days: number): number {
-  const since = Date.now() - days * DAY;
-  return data.contributions.reduce((sum, c) => (c.timestamp >= since ? sum + c.troops : sum), 0);
+/**
+ * Troops in the 7 days up to now. A past world has nothing recent, so there the
+ * window ends at its last report and the tile says so.
+ */
+function WeekTile({ contributions, pastWorld, timeZone }: { contributions?: Contributions; pastWorld: boolean; timeZone?: string }) {
+  const className = "max-sm:col-span-2";
+  if (!pastWorld) return <StatTile label="Last 7 days" value={contributions ? formatTroops(weekTotal(contributions.contributions, Date.now())) : "…"} className={className} />;
+  const end = contributions?.contributions.reduce((max, c) => Math.max(max, c.timestamp), 0) ?? 0;
+  return (
+    <StatTile
+      label="Final 7 days"
+      value={contributions ? formatTroops(weekTotal(contributions.contributions, end)) : "…"}
+      hint={end ? `Up to the last report, ${new Date(end).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone })}` : undefined}
+      className={className}
+    />
+  );
 }
 
 export const plural = (n: number, word: string) => `${formatTroops(n)} ${word}${n === 1 ? "" : "s"}`;

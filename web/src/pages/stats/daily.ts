@@ -31,3 +31,9 @@ export function dailyTotals(rows: { timestamp: number; troops: number }[], timeZ
   for (let at = first; at <= last; at += DAY) points.push({ at, value: sums.get(at) ?? 0 });
   return points;
 }
+
+/** Troops reported in the 7 days that end at `end` (inclusive). */
+export function weekTotal(rows: { timestamp: number; troops: number }[], end: number): number {
+  const since = end - 7 * 86_400_000;
+  return rows.reduce((sum, row) => (row.timestamp > since && row.timestamp <= end ? sum + row.troops : sum), 0);
+}
