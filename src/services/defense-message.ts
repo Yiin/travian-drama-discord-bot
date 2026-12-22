@@ -24,6 +24,7 @@ import { getScopeConfig } from "../config/guild-config";
 import {
   getVillageAt,
   getRallyPointLink,
+  SendType,
   getMapLink,
   coordsLink,
   villageLink,
@@ -207,7 +208,7 @@ export async function buildStackPanel(scope: Scope): Promise<ContainerBuilder> {
       section: `${line1}\n${line2}\n${line3}`,
       compact: `${line1}\n${line2}`,
       accessory: village
-        ? { label: "Send", url: getRallyPointLink(serverKey, village.targetMapId, 1) }
+        ? { label: "Send", url: getRallyPointLink(serverKey, village.targetMapId, SendType.reinforce) }
         : { label: "Map", url: getMapLink(serverKey, request) },
     });
   }

@@ -29,6 +29,7 @@ import {
   getMapLink,
   villageLink,
   getRallyPointLink,
+  SendType,
   getTribeName,
   VillageData,
 } from "./map-data";
@@ -132,7 +133,7 @@ export function buildDefCallCard(
     `🕒 ${landsVerb} **${time(request.landingAt, TimestampStyles.RelativeTime)}** · ${formatRawTime(request.landingAt, serverTimezone)} server time`,
   ];
   const accessory = village
-    ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Send").setURL(getRallyPointLink(serverKey, village.targetMapId, 1))
+    ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Send").setURL(getRallyPointLink(serverKey, village.targetMapId, SendType.reinforce))
     : new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Map").setURL(getMapLink(serverKey, request));
   card.addSectionComponents(
     new SectionBuilder().addTextDisplayComponents(...headerLines.map(text)).setButtonAccessory(accessory),

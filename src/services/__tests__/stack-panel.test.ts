@@ -32,7 +32,7 @@ function entry(i: number): StackEntry {
   return {
     section: `${line1}\n${line2}\n${line3}`,
     compact: `${line1}\n${line2}`,
-    accessory: { label: "Send", url: "https://ts31.x3.europe.travian.com/build.php?id=39&gid=16&tt=2&targetMapId=1" },
+    accessory: { label: "Send", url: "https://ts31.x3.europe.travian.com/build.php?gid=16&tt=2&eventType=5&targetMapId=1" },
   };
 }
 

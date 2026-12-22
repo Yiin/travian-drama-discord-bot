@@ -764,7 +764,7 @@ describe("request reads", () => {
     expect(row.village).toMatchObject({
       villageName: "V10",
       targetMapId: 1,
-      rallyUrl: "https://ts31.x3.europe.travian.com/build.php?id=39&eventType=1&tt=2&targetMapId=1&gid=16",
+      rallyUrl: "https://ts31.x3.europe.travian.com/build.php?gid=16&tt=2&eventType=5&targetMapId=1",
     });
   });
 

@@ -3,7 +3,7 @@ import type { ActionContext } from "../actions/types";
 import { getActionDescription, getRecentActions, type Action } from "../services/action-history";
 import { getAllRequests as getDefCalls, type DefCallRequest } from "../services/def-calls";
 import { getGuildDefenseData } from "../services/defense-requests";
-import { getMapLink, getRallyPointLink, getVillageAt } from "../services/map-data";
+import { getMapLink, getRallyPointLink, getVillageAt, SendType } from "../services/map-data";
 import { getAccountForUser, getGuildPlayerData } from "../services/player-accounts";
 import { getAllPushRequests, type PushRequest } from "../services/push-requests";
 import { formatScoutId, getAllScoutRequests, type ScoutRequest } from "../services/scout-requests";
@@ -24,7 +24,7 @@ export interface Village {
 }
 
 /** Village at the coordinates from the map snapshot, or null when unknown or the map is not loaded. */
-async function villageAt(serverKey: string | undefined, x: number, y: number): Promise<Village | null> {
+async function villageAt(serverKey: string | undefined, x: number, y: number, sendType: SendType): Promise<Village | null> {
   if (!serverKey) return null;
   const village = await getVillageAt(serverKey, x, y).catch(() => null);
   if (!village) return null;
@@ -34,16 +34,16 @@ async function villageAt(serverKey: string | undefined, x: number, y: number): P
     allianceName: village.allianceName,
     population: village.population,
     targetMapId: village.targetMapId,
-    rallyUrl: getRallyPointLink(serverKey, village.targetMapId, 1),
+    rallyUrl: getRallyPointLink(serverKey, village.targetMapId, sendType),
   };
 }
 
 /** Rows with their village and a map link (the link needs only the server key, so it is there even when the village is unknown). */
-function withVillages<T extends { x: number; y: number }>(serverKey: string | undefined, rows: T[]) {
+function withVillages<T extends { x: number; y: number }>(serverKey: string | undefined, rows: T[], sendType: SendType = SendType.reinforce) {
   return Promise.all(
     rows.map(async (row) => ({
       ...row,
-      village: await villageAt(serverKey, row.x, row.y),
+      village: await villageAt(serverKey, row.x, row.y, sendType),
       mapUrl: serverKey ? getMapLink(serverKey, row) : null,
     }))
   );
@@ -160,7 +160,7 @@ export async function listScouts(context: ActionContext, status: ScoutStatus) {
     .filter((scout) => scout.status === status)
     .map(scoutRow)
     .reverse();
-  return withVillages(context.config.serverKey, rows);
+  return withVillages(context.config.serverKey, rows, SendType.attack);
 }
 
 // --- Undo and history ---
@@ -210,7 +210,7 @@ export async function getOverview(context: ActionContext) {
   const scouts = getAllScoutRequests(scope).filter((s) => s.status === "open");
   const account = getAccountForUser(guildId, userId);
   const key = config.serverKey;
-  const top = <T extends { x: number; y: number }>(rows: T[]) => withVillages(key, rows.slice(0, OVERVIEW_ROWS));
+  const top = <T extends { x: number; y: number }>(rows: T[], sendType?: SendType) => withVillages(key, rows.slice(0, OVERVIEW_ROWS), sendType);
   return {
     counts: { stack: stack.length, defCalls: defCalls.length, pushes: pushes.length, scouts: scouts.length },
     stack: await top(
@@ -220,7 +220,7 @@ export async function getOverview(context: ActionContext) {
       defCalls.map((c) => ({ id: c.id, x: c.x, y: c.y, landingAt: c.landingAt, needed: c.troopsNeeded ?? null, sent: c.troopsSent }))
     ),
     pushes: await top(pushes.map((p) => ({ id: p.id, x: p.x, y: p.y, needed: p.resourcesNeeded, sent: p.resourcesSent }))),
-    scouts: await top(scouts.map((s) => ({ id: s.id, x: s.x, y: s.y, note: s.note || null, going: s.going.length }))),
+    scouts: await top(scouts.map((s) => ({ id: s.id, x: s.x, y: s.y, note: s.note || null, going: s.going.length })), SendType.attack),
     mine: {
       stack: stack.filter((r) => r.requesterId === userId).map((r) => r.id),
       defCalls: defCalls.filter((r) => r.requesterId === userId).map((r) => r.id),

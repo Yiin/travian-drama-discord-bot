@@ -18,10 +18,14 @@ export {
 
 // Scout handlers and IDs
 export {
+  handleScoutSendButton,
+  handleScoutFromSelect,
   handleScoutGoingButton,
   handleScoutGoingModal,
   handleScoutResultButton,
   handleScoutResultModal,
+  SCOUT_SEND_BUTTON_ID,
+  SCOUT_FROM_SELECT_ID,
   SCOUT_GOING_BUTTON_ID,
   SCOUT_GOING_MODAL_ID,
   SCOUT_TIME_INPUT_ID,

@@ -7,6 +7,8 @@ export interface GuildPlayerData {
   sitters: Record<string, string[]>;
   // Discord user IDs who opted out via "Not playing"
   notPlaying: string[];
+  // Discord user ID -> villageId the user last picked to send scouts from
+  scoutVillages?: Record<string, number>;
 }
 
 /** One row per guild in `player_accounts`. Was `data/player-accounts.json`. */
@@ -121,6 +123,17 @@ export function getAccountForUser(
     }
   }
   return null;
+}
+
+/** The village this user last picked to send scouts from, if any. */
+export function getScoutVillage(guildId: string, userId: string): number | undefined {
+  return getGuildPlayerData(guildId).scoutVillages?.[userId];
+}
+
+export function setScoutVillage(guildId: string, userId: string, villageId: number): void {
+  const data = getGuildPlayerData(guildId);
+  data.scoutVillages = { ...data.scoutVillages, [userId]: villageId };
+  saveGuildData(guildId, data);
 }
 
 /**

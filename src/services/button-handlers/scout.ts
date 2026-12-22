@@ -1,6 +1,7 @@
 import {
   ButtonInteraction,
   ModalSubmitInteraction,
+  StringSelectMenuInteraction,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -12,12 +13,16 @@ import {
 } from "discord.js";
 import { getScopeConfig } from "../../config/guild-config";
 import { resolveScope, Scope } from "../../config/scope";
+import { buildScoutSendMenu } from "../scout-send-menu";
+import { setScoutVillage } from "../player-accounts";
 import { getScoutRequestByMessageId, ScoutRequest } from "../scout-requests";
 import { errors, success } from "../../actions/messages";
 import { buildActionContext } from "../../actions/context";
 import { runInScope } from "../../actions/queue";
 import { executeScoutGoingAction, executeScoutResultAction } from "../../actions/scout.action";
 import {
+  SCOUT_SEND_BUTTON_ID,
+  SCOUT_FROM_SELECT_ID,
   SCOUT_GOING_BUTTON_ID,
   SCOUT_GOING_MODAL_ID,
   SCOUT_TIME_INPUT_ID,
@@ -28,6 +33,8 @@ import {
 
 export { markScoutMessageAsDoneById } from "../../actions/scout.action";
 export {
+  SCOUT_SEND_BUTTON_ID,
+  SCOUT_FROM_SELECT_ID,
   SCOUT_GOING_BUTTON_ID,
   SCOUT_GOING_MODAL_ID,
   SCOUT_TIME_INPUT_ID,
@@ -43,7 +50,7 @@ function targetMessageId(interaction: ButtonInteraction): string {
 }
 
 async function openScoutOrReply(
-  interaction: ButtonInteraction | ModalSubmitInteraction,
+  interaction: ButtonInteraction | ModalSubmitInteraction | StringSelectMenuInteraction,
   messageId: string
 ): Promise<{ scope: Scope; request: ScoutRequest } | null> {
   const scope = await resolveScope(interaction);
@@ -61,6 +68,29 @@ async function openScoutOrReply(
     return null;
   }
   return { scope, request };
+}
+
+// --- Send scouts ---
+
+/**
+ * A link button is the same for everyone, but the scout's field on the send form depends on
+ * the sender's tribe. So the card's button answers each user with links of their own.
+ */
+export async function handleScoutSendButton(interaction: ButtonInteraction): Promise<void> {
+  const messageId = interaction.message.id;
+  const ctx = await openScoutOrReply(interaction, messageId);
+  if (!ctx) return;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  await interaction.editReply(await buildScoutSendMenu(ctx.scope, ctx.request, messageId, interaction.user.id));
+}
+
+/** Another village to send from. The pick is kept for the user's next scout. */
+export async function handleScoutFromSelect(interaction: StringSelectMenuInteraction): Promise<void> {
+  const [, messageId] = interaction.customId.split(":");
+  const ctx = await openScoutOrReply(interaction, messageId);
+  if (!ctx) return;
+  setScoutVillage(ctx.scope.guildId, interaction.user.id, Number(interaction.values[0]));
+  await interaction.update(await buildScoutSendMenu(ctx.scope, ctx.request, messageId, interaction.user.id));
 }
 
 // --- I'm going ---

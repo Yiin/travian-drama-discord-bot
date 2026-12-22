@@ -54,6 +54,19 @@ export const TRIBES: Record<number, string> = {
   5: "Natars",
   6: "Egyptians",
   7: "Huns",
+  8: "Spartans",
+  9: "Vikings",
+};
+
+/** Slot and name of each tribe's scout: slot 4 fills `troop[t4]` on the send form. */
+export const SCOUT_UNITS: Readonly<Record<number, { slot: number; name: string }>> = {
+  1: { slot: 4, name: "Equites Legati" },
+  2: { slot: 4, name: "Scouts" },
+  3: { slot: 3, name: "Pathfinders" },
+  6: { slot: 4, name: "Sopdu Explorers" },
+  7: { slot: 3, name: "Spotters" },
+  8: { slot: 2, name: "Sentinels" },
+  9: { slot: 4, name: "Heimdall's Eyes" },
 };
 
 const DOWNLOAD_TIMEOUT_MS = 15_000;
@@ -417,9 +430,25 @@ export function needsRefresh(serverUrl: string): boolean {
   return Date.now() - updated > 24 * 60 * 60 * 1000;
 }
 
-export function getRallyPointLink(serverKey: string, targetMapId: number, eventType = 1): string {
-  const fullUrl = getFullServerUrl(serverKey);
-  return `${fullUrl}/build.php?id=39&eventType=${eventType}&tt=2&targetMapId=${targetMapId}&gid=16`;
+/** `eventType` values of the game's send form. */
+export const SendType = { attack: 3, raid: 4, reinforce: 5 } as const;
+export type SendType = (typeof SendType)[keyof typeof SendType];
+
+/**
+ * Opens the game's Send troops tab with the target filled in. `from` also switches to that
+ * village and fills in troops; the form keeps a unit empty when the village has none of it.
+ */
+export function getRallyPointLink(
+  serverKey: string,
+  targetMapId: number,
+  eventType: SendType,
+  from?: { villageId: number; troops?: { slot: number; count: number } },
+): string {
+  // Name the building type, never the slot: many worlds redirect `build.php?id=39` to
+  // `/building?id=16&inslot=39` and drop every other parameter.
+  const village = from ? `newdid=${from.villageId}&` : "";
+  const troops = from?.troops ? `&troop%5Bt${from.troops.slot}%5D=${from.troops.count}` : "";
+  return `${getFullServerUrl(serverKey)}/build.php?${village}gid=16&tt=2&eventType=${eventType}&targetMapId=${targetMapId}${troops}`;
 }
 
 export function getMapLink(serverKey: string, position: { x: number; y: number }) {

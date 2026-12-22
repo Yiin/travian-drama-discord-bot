@@ -15,6 +15,7 @@ import { getGuildConfig } from "../config/guild-config";
 import {
   getVillageAt,
   getRallyPointLink,
+  SendType,
   getTribeName,
   ensureMapData,
   getMapLink,
@@ -220,7 +221,7 @@ async function handleCoordinateLookup(
     return;
   }
 
-  const rallyLink = getRallyPointLink(serverKey, village.targetMapId, 1);
+  const rallyLink = getRallyPointLink(serverKey, village.targetMapId, SendType.reinforce);
   const tribeName = getTribeName(village.tribe);
   const embed = buildVillageEmbed(village, coords, rallyLink, tribeName);
 

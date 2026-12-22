@@ -11,6 +11,8 @@ import {
   handleSentModal,
   handleRequestDefButton,
   handleRequestDefModal,
+  handleScoutSendButton,
+  handleScoutFromSelect,
   handleScoutGoingButton,
   handleScoutGoingModal,
   handleScoutResultButton,
@@ -55,6 +57,8 @@ import {
   SENT_MODAL_ID,
   REQUEST_DEF_BUTTON_ID,
   REQUEST_DEF_MODAL_ID,
+  SCOUT_SEND_BUTTON_ID,
+  SCOUT_FROM_SELECT_ID,
   SCOUT_GOING_BUTTON_ID,
   SCOUT_GOING_MODAL_ID,
   SCOUT_RESULT_BUTTON_ID,
@@ -197,6 +201,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await handleSentButton(interaction);
       } else if (interaction.customId === REQUEST_DEF_BUTTON_ID) {
         await handleRequestDefButton(interaction);
+      } else if (interaction.customId === SCOUT_SEND_BUTTON_ID) {
+        await handleScoutSendButton(interaction);
       } else if (interaction.customId.startsWith(SCOUT_GOING_BUTTON_ID)) {
         await handleScoutGoingButton(interaction);
       } else if (interaction.customId.startsWith(SCOUT_RESULT_BUTTON_ID)) {
@@ -306,6 +312,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     try {
       if (interaction.customId === STACK_PICK_SELECT_ID) {
         await handleStackPickSelect(interaction);
+      } else if (interaction.customId.startsWith(`${SCOUT_FROM_SELECT_ID}:`)) {
+        await handleScoutFromSelect(interaction);
       } else if (interaction.customId === LOOKUP_PLAYER_SELECT_ID) {
         await replyIfPickerStale(interaction, isLookupPickerActive(interaction.message.id));
       }

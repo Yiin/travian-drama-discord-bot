@@ -4,6 +4,7 @@ import {
   getMapLink,
   getPlayerByExactName,
   getRallyPointLink,
+  SendType,
   getTribeName,
   getVillageAt,
 } from "../services/map-data";
@@ -150,7 +151,7 @@ async function enrichCoords(serverKey: string | undefined, x: number, y: number)
     villageName: village.villageName,
     playerName: village.playerName,
     allianceName: village.allianceName || null,
-    rallyUrl: getRallyPointLink(serverKey, village.targetMapId, 1),
+    rallyUrl: getRallyPointLink(serverKey, village.targetMapId, SendType.reinforce),
     mapUrl,
   };
 }
@@ -243,7 +244,7 @@ export async function queryPlayerStats(scope: Scope, playerName: string): Promis
       population: v.population,
       collected,
       contributorCount: villageStats?.contributors.length ?? 0,
-      rallyUrl: getRallyPointLink(serverKey, v.targetMapId, 1),
+      rallyUrl: getRallyPointLink(serverKey, v.targetMapId, SendType.reinforce),
       mapUrl: getMapLink(serverKey, { x: v.x, y: v.y }),
     };
   });

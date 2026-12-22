@@ -13,8 +13,8 @@ import {
 } from "discord.js";
 import { ScoutRequest, formatScoutId, setScoutMessageId } from "./scout-requests";
 import { getScopeConfig } from "../config/guild-config";
-import { getVillageAt, getMapLink, getRallyPointLink, getTribeName, villageLink, VillageData } from "./map-data";
-import { SCOUT_GOING_BUTTON_ID, SCOUT_RESULT_BUTTON_ID } from "./button-handlers/scout-ids";
+import { getVillageAt, getMapLink, getTribeName, villageLink, VillageData } from "./map-data";
+import { SCOUT_GOING_BUTTON_ID, SCOUT_RESULT_BUTTON_ID, SCOUT_SEND_BUTTON_ID } from "./button-handlers/scout-ids";
 import { formatTroops } from "../utils/format";
 import { v2 } from "./panel";
 import { Scope } from "../config/scope";
@@ -63,7 +63,7 @@ export function buildScoutCard(request: ScoutRequest, serverKey: string, village
   if (done && request.reportUrl) {
     accessory = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Report").setURL(request.reportUrl);
   } else if (!done && village) {
-    accessory = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Send scouts").setURL(getRallyPointLink(serverKey, village.targetMapId, 3));
+    accessory = new ButtonBuilder().setCustomId(SCOUT_SEND_BUTTON_ID).setLabel("Send scouts").setStyle(ButtonStyle.Secondary);
   } else if (!done) {
     accessory = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Map").setURL(getMapLink(serverKey, request));
   }
