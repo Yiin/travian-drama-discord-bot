@@ -50,7 +50,7 @@ export async function executeStackAction(
   const village = await getVillageAt(config.serverKey!, x, y);
 
   // 4-5. Add the request and record the action atomically
-  const saved = transaction(() => {
+  const { requestId, actionId } = transaction(() => {
     const result = addRequest(
       scope,
       x,
@@ -59,9 +59,6 @@ export async function executeStackAction(
       message,
       userId,
     );
-    if ("error" in result) {
-      return { ok: false as const, error: result.error };
-    }
 
     const actionId = recordAction(scope, {
       type: "DEF_ADD",
@@ -73,12 +70,8 @@ export async function executeStackAction(
         message,
       },
     });
-    return { ok: true as const, requestId: result.requestId, actionId };
+    return { requestId: result.requestId, actionId };
   });
-  if (!saved.ok) {
-    return { success: false, error: saved.error };
-  }
-  const { requestId, actionId } = saved;
 
   // 6. Build action text
   const villageDisplay = village

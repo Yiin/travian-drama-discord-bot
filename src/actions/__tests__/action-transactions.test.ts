@@ -165,7 +165,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executeSentAction rolls back stack_queue and defense_stats when action_history write throws", async () => {
     const added = addStackRequest(SCOPE, 10, 20, 5000, "", "u1");
-    if ("error" in added) throw new Error(added.error);
 
     failWritesTo("action_history");
     await expectAtomicRollback(() =>
@@ -175,7 +174,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executeUpdateDefAction rolls back stack_queue when action_history write throws", async () => {
     const added = addStackRequest(SCOPE, 10, 20, 5000, "old", "u1");
-    if ("error" in added) throw new Error(added.error);
 
     failWritesTo("action_history");
     await expectAtomicRollback(() =>
@@ -185,7 +183,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executeDeleteDefAction rolls back stack_queue when action_history write throws", async () => {
     const added = addStackRequest(SCOPE, 10, 20, 5000, "", "u1");
-    if ("error" in added) throw new Error(added.error);
 
     failWritesTo("action_history");
     await expectAtomicRollback(() =>
@@ -196,7 +193,6 @@ describe("atomic multi-store action writes", () => {
   it("executeMoveAction rolls back stack_queue when action_history write throws", async () => {
     const first = addStackRequest(SCOPE, 1, 1, 1000, "", "u1");
     const second = addStackRequest(SCOPE, 2, 2, 2000, "", "u1");
-    if ("error" in first || "error" in second) throw new Error("setup failed");
 
     failWritesTo("action_history");
     await expectAtomicRollback(() =>
@@ -206,7 +202,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executeUndoAction rolls back stack_queue and action_history when defense_stats write throws", async () => {
     const added = addStackRequest(SCOPE, 10, 20, 5000, "", "u1");
-    if ("error" in added) throw new Error(added.error);
     const sent = await executeSentAction(makeContext(), {
       target: String(added.requestId),
       troops: 1500,

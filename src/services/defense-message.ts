@@ -127,8 +127,10 @@ export interface StackEntry {
 
 /** Discord's total text budget across the Text Display components of one message. */
 export const PANEL_TEXT_BUDGET = 4000;
-/** Room kept for the "… and N more" line. */
-const MORE_LINE_RESERVE = 40;
+
+function moreLine(hidden: number): string {
+  return `-# … and ${hidden} more. Use ${cmd("stack list")} after some complete.`;
+}
 
 /**
  * Compose the panel from prepared rows. Pure: no Discord or map lookups, so it
@@ -150,7 +152,8 @@ export function composeStackPanel(
     return panel;
   }
 
-  let budget = PANEL_TEXT_BUDGET - header.length - footer.length - MORE_LINE_RESERVE;
+  // Keep room for the "… and N more" line and its newline.
+  let budget = PANEL_TEXT_BUDGET - header.length - footer.length - moreLine(entries.length).length - 1;
   let shown = 0;
   const overflow: string[] = [];
 
@@ -175,7 +178,7 @@ export function composeStackPanel(
   }
 
   const hidden = entries.length - shown;
-  if (hidden > 0) overflow.push(`-# … and ${hidden} more. Use ${cmd("stack list")} after some complete.`);
+  if (hidden > 0) overflow.push(moreLine(hidden));
   if (overflow.length > 0) {
     panel.addSeparatorComponents(new SeparatorBuilder());
     panel.addTextDisplayComponents(text(overflow.join("\n")));

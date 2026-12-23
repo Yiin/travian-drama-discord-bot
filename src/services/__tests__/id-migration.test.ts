@@ -89,7 +89,6 @@ describe("stable id migration", () => {
     const svc = await import("../defense-requests");
     const a = svc.addRequest(SCOPE, 1, 1, 10, "", "u");
     const b = svc.addRequest(SCOPE, 2, 2, 10, "", "u");
-    if ("error" in a || "error" in b) throw new Error("setup failed");
 
     svc.removeRequest(SCOPE, a.requestId);
     const restored = svc.restoreRequest(SCOPE, a.request);
@@ -99,6 +98,15 @@ describe("stable id migration", () => {
     // restoring something whose id is active again gets a fresh id
     const dup = svc.restoreRequest(SCOPE, b.request);
     expect(dup.requestId).toBe(3);
+  });
+
+  it("accepts and restores more than 20 stack requests", async () => {
+    const svc = await import("../defense-requests");
+    for (let i = 1; i <= 30; i++) svc.addRequest(SCOPE, i, i, 10, "", "u");
+    const last = svc.getRequestById(SCOPE, 30)!;
+    svc.removeRequest(SCOPE, 30);
+    expect(svc.restoreRequest(SCOPE, last)).toEqual({ success: true, requestId: 30 });
+    expect(svc.getAllRequests(SCOPE)).toHaveLength(30);
   });
 
   it("migrates push and def-call requests the same way", async () => {

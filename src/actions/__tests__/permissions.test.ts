@@ -186,7 +186,6 @@ describe("actions that touch the data files", () => {
     const store = await import("../../services/defense-requests");
     const { executeUpdateDefAction } = await import("../updatedef.action");
     const added = store.addRequest(SCOPE, 1, 2, 1000, "", "owner");
-    if ("error" in added) throw new Error(added.error);
     const base = { ...actor({}, restricted), guildId: GUILD, scope: SCOPE, client: {} } as ActionContext;
 
     const refused = await executeUpdateDefAction(base, { requestId: added.requestId, troopsNeeded: 500 });

@@ -1,8 +1,6 @@
 import { docStore } from "../db";
 import { Scope, scopeKey } from "../config/scope";
 
-export const MAX_REQUESTS = 20;
-
 export interface Contributor {
   userId: string;
   troops: number;
@@ -82,12 +80,8 @@ export function addRequest(
   troopsNeeded: number,
   message: string,
   requesterId: string
-): AddRequestResult | { error: string } {
+): AddRequestResult {
   const data = getGuildDefenseData(scope);
-
-  if (data.requests.length >= MAX_REQUESTS) {
-    return { error: `Maximum of ${MAX_REQUESTS} active requests reached.` };
-  }
 
   const newRequest: DefenseRequest = {
     id: data.nextId++,
@@ -266,10 +260,6 @@ export function restoreRequest(
   request: DefenseRequest
 ): RestoreResult {
   const data = getGuildDefenseData(scope);
-
-  if (data.requests.length >= MAX_REQUESTS) {
-    return { success: false, error: `Maximum request limit reached (${MAX_REQUESTS}).` };
-  }
 
   const idTaken = request.id === undefined || indexOfId(data, request.id) !== -1;
   const restoredRequest: DefenseRequest = {

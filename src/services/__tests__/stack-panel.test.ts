@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../actions/messages", () => ({
-  cmd: (path: string) => `</${path}:1>`,
+  cmd: (path: string) => `</${path}:1234567890123456789>`,
   messageUrl: () => "https://discord.com/channels/1/2/3",
 }));
 
@@ -45,6 +45,17 @@ describe("composeStackPanel", () => {
     expect(countComponents(json)).toBeLessThanOrEqual(40);
     expect(totalText(json)).toBeLessThanOrEqual(PANEL_TEXT_BUDGET);
     expect(JSON.stringify(json)).toContain("and ");
+  });
+
+  it("stays within the text limit for any queue length, wherever the cut falls", () => {
+    for (const count of [20, 60, 150]) {
+      const entries = Array.from({ length: count }, (_, i) => entry(i + 1));
+      for (let pad = 0; pad < 300; pad++) {
+        const json = composeStackPanel(entries, "h".repeat(50 + pad), "footer").toJSON();
+        expect(totalText(json)).toBeLessThanOrEqual(PANEL_TEXT_BUDGET);
+        expect(countComponents(json)).toBeLessThanOrEqual(40);
+      }
+    }
   });
 
   it("shows every request when they fit", () => {

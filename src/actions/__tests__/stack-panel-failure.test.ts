@@ -92,7 +92,6 @@ describe("stack panel refresh failures do not fail saved actions", () => {
 
   it("executeSentAction returns success and keeps the troops and stats when updateGlobalMessage rejects", async () => {
     const added = addRequest(SCOPE, 10, 20, 5000, "", "u1");
-    if ("error" in added) throw new Error(added.error);
 
     const result = await executeSentAction(makeContext(), {
       target: String(added.requestId),
@@ -110,7 +109,6 @@ describe("stack panel refresh failures do not fail saved actions", () => {
 
   it("executeUpdateDefAction returns success and keeps the edit when updateGlobalMessage rejects", async () => {
     const added = addRequest(SCOPE, 10, 20, 5000, "old", "u1");
-    if ("error" in added) throw new Error(added.error);
 
     const result = await executeUpdateDefAction(makeContext(), {
       requestId: added.requestId,
@@ -130,7 +128,6 @@ describe("stack panel refresh failures do not fail saved actions", () => {
 
   it("executeDeleteDefAction returns success and keeps the deletion when updateGlobalMessage rejects", async () => {
     const added = addRequest(SCOPE, 10, 20, 5000, "", "u1");
-    if ("error" in added) throw new Error(added.error);
 
     const result = await executeDeleteDefAction(makeContext(), {
       requestId: added.requestId,
@@ -146,7 +143,6 @@ describe("stack panel refresh failures do not fail saved actions", () => {
   it("executeMoveAction returns success and keeps the new position when updateGlobalMessage rejects", async () => {
     const first = addRequest(SCOPE, 1, 1, 1000, "", "u1");
     const second = addRequest(SCOPE, 2, 2, 2000, "", "u1");
-    if ("error" in first || "error" in second) throw new Error("setup failed");
 
     const result = await executeMoveAction(makeContext(), {
       requestId: second.requestId,
