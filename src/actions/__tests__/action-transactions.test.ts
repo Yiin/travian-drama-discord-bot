@@ -224,7 +224,6 @@ describe("atomic multi-store action writes", () => {
   it("executeUndoAction rolls back push_requests and action_history when push_stats write throws", async () => {
     setAccount(GUILD, "u1", "Alice");
     const added = addPushRequest(SCOPE, 5, 6, 100_000, "u1", "Alice");
-    if ("error" in added) throw new Error(added.error);
     const sent = await executePushSentAction(makeContext(), {
       target: String(added.requestId),
       resources: 25_000,
@@ -271,7 +270,6 @@ describe("atomic multi-store action writes", () => {
   it("executePushSentAction rolls back push_requests and push_stats when action_history write throws", async () => {
     setAccount(GUILD, "u1", "Alice");
     const added = addPushRequest(SCOPE, 5, 6, 100_000, "u1", "Alice");
-    if ("error" in added) throw new Error(added.error);
 
     failWritesTo("action_history");
     await expectAtomicRollback(() =>
@@ -281,7 +279,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executePushEditAction rolls back push_requests when action_history write throws", async () => {
     const added = addPushRequest(SCOPE, 5, 6, 100_000, "u1", "Alice");
-    if ("error" in added) throw new Error(added.error);
 
     failWritesTo("action_history");
     await expectAtomicRollback(() =>
@@ -291,7 +288,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executePushCloseAction rolls back push_requests when action_history write throws", async () => {
     const added = addPushRequest(SCOPE, 5, 6, 100_000, "u1", "Alice");
-    if ("error" in added) throw new Error(added.error);
 
     failWritesTo("action_history");
     await expectAtomicRollback(() =>
@@ -301,7 +297,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executePushEditContributionAction rolls back push_requests and push_stats when action_history write throws", async () => {
     const added = addPushRequest(SCOPE, 5, 6, 100_000, "u1", "Alice");
-    if ("error" in added) throw new Error(added.error);
     reportResourcesSent(SCOPE, added.requestId, "Alice", 50_000);
     recordPushContribution(SCOPE, "Alice", 5, 6, 50_000);
 
@@ -317,7 +312,6 @@ describe("atomic multi-store action writes", () => {
 
   it("executePushTransferAction rolls back push_requests and push_stats when action_history write throws", async () => {
     const added = addPushRequest(SCOPE, 5, 6, 100_000, "u1", "Alice");
-    if ("error" in added) throw new Error(added.error);
     reportResourcesSent(SCOPE, added.requestId, "Alice", 50_000);
     recordPushContribution(SCOPE, "Alice", 5, 6, 50_000);
 
@@ -334,7 +328,6 @@ describe("atomic multi-store action writes", () => {
   it("executeAccountRenameAction rolls back player_accounts and push_requests when push_stats write throws", async () => {
     setAccount(GUILD, "u1", "Alice");
     const added = addPushRequest(SCOPE, 5, 6, 100_000, "u1", "Alice");
-    if ("error" in added) throw new Error(added.error);
     reportResourcesSent(SCOPE, added.requestId, "Alice", 50_000);
     recordPushContribution(SCOPE, "Alice", 5, 6, 50_000);
 

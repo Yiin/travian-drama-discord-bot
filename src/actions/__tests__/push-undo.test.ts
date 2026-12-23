@@ -54,7 +54,6 @@ async function setup() {
   const { executeUndoAction } = await import("../undo.action");
 
   const added = pushRequests.addPushRequest(adminContext.scope, 10, 20, 100_000, "req", "Req");
-  if ("error" in added) throw new Error(added.error);
   const { requestId } = added;
 
   pushRequests.reportResourcesSent(adminContext.scope, requestId, "Alice", 50_000);

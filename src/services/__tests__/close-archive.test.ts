@@ -62,10 +62,22 @@ describe("def-call close and reopen", () => {
 });
 
 describe("push close and reopen", () => {
+  it("has no cap on the number of requests, open or closed", async () => {
+    const store = await import("../push-requests");
+    for (let i = 0; i < 30; i++) {
+      const { requestId } = store.addPushRequest(SCOPE, i, i, 500000, "u1", "Acc1");
+      if (i % 2) store.setPushRequestClosed(SCOPE, requestId, true);
+    }
+    expect(store.getAllPushRequests(SCOPE)).toHaveLength(30);
+
+    const removed = store.getPushRequestById(SCOPE, 30)!;
+    store.removePushRequest(SCOPE, 30);
+    expect(store.restorePushRequest(SCOPE, removed)).toEqual({ success: true, requestId: 30 });
+  });
+
   it("keeps contributions and toggles the closed flag", async () => {
     const store = await import("../push-requests");
     const added = store.addPushRequest(SCOPE, 1, 2, 500000, "u1", "Acc1");
-    if ("error" in added) throw new Error(added.error);
     const { request } = added;
     store.reportResourcesSent(SCOPE, request.id, "Acc2", 100000);
 
@@ -82,7 +94,6 @@ describe("push close and reopen", () => {
     const store = await import("../push-requests");
     const history = await import("../action-history");
     const added = store.addPushRequest(SCOPE, 1, 2, 500000, "u1", "Acc1");
-    if ("error" in added) throw new Error(added.error);
     const { request } = added;
     store.setPushRequestClosed(SCOPE, request.id, true);
     const actionId = history.recordAction(SCOPE, {

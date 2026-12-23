@@ -53,9 +53,6 @@ export async function executePushRequestAction(
 
   // 5. Add the request
   const result = addPushRequest(scope, x, y, resourcesNeeded, userId, accountName);
-  if ("error" in result) {
-    return { success: false, error: result.error };
-  }
 
   // 6. Create the push channel
   const channelResult = await createPushThread(client, scope, result.request, result.requestId);

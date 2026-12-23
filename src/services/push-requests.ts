@@ -1,8 +1,6 @@
 import { docStore } from "../db";
 import { Scope, scopeKey } from "../config/scope";
 
-export const MAX_PUSH_REQUESTS = 20;
-
 export interface PushContributor {
   accountName: string; // In-game account name, NOT Discord userId
   resources: number;
@@ -88,13 +86,8 @@ export function addPushRequest(
   resourcesNeeded: number,
   requesterId: string,
   requesterAccount: string
-): AddPushRequestResult | { error: string } {
+): AddPushRequestResult {
   const data = getGuildPushData(scope);
-
-  // Check max requests limit
-  if (data.requests.length >= MAX_PUSH_REQUESTS) {
-    return { error: `Maximum request limit reached (${MAX_PUSH_REQUESTS}).` };
-  }
 
   // Create new request
   const newRequest: PushRequest = {
@@ -323,14 +316,6 @@ export function restorePushRequest(
   request: PushRequest
 ): RestorePushRequestResult {
   const data = getGuildPushData(scope);
-
-  // Check max requests limit
-  if (data.requests.length >= MAX_PUSH_REQUESTS) {
-    return {
-      success: false,
-      error: `Maximum request limit reached (${MAX_PUSH_REQUESTS}).`,
-    };
-  }
 
   // Keep the id unless it is active again
   const idTaken = request.id === undefined || findById(data, request.id) !== undefined;
